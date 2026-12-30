@@ -36,7 +36,7 @@ test("extreme out-of-model shocks block, while rapid but plausible repricing is 
  assert.equal(assessMacroCrossMarket({...evidence,scenarios:[{id:"bad",factorShocks:{REAL_YIELDS:99}}]},policy).status,"BLOCK");
 });
 test("conflicting factor contributions reduce confidence rather than invent certainty",()=>{
- const r=assessMacroCrossMarket({...evidence,exposures:[{...evidence.exposures[0],betaBpsPerSigma:18},{...evidence.exposures[1],betaBpsPerSigma:30}]},policy);
+ const r=assessMacroCrossMarket({...evidence,exposures:[{...evidence.exposures[0],betaBpsPerSigma:18},{...evidence.exposures[1],betaBpsPerSigma:-43.2,previousBetaBpsPerSigma:-43.2}]},policy);
  assert.ok(r.confidence<1);assert.equal(r.orderAuthorised,false);
 });
 test("invalid policy, duplicate factors and mismatched calibration chronology fail closed",()=>{
