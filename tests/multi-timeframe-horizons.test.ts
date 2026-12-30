@@ -15,7 +15,7 @@ test("multi-timeframe engine accepts minute, hourly, daily, weekly, monthly and 
  assert.deepEqual(result.views.map(x=>x.timeframe),frames);
 });
 test("monthly and yearly candles are subject to freshness checks",()=>{
- const result=assessMultiTimeframe([{timeframe:"MN1",candles:candles(2_678_400_000)}],{now,maxLatestBarAgeMs:1000});
+ const result=assessMultiTimeframe([{timeframe:"MN1",candles:candles(2_678_400_000)}],{now:now+2_000,maxLatestBarAgeMs:1000});
  assert.equal(result.alignment,"INSUFFICIENT");
  assert.ok(result.reasons.some(x=>x.includes("stale")));
 });
