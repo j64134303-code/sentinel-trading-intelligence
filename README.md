@@ -189,3 +189,8 @@ Specialist risk checks now use separate typed evidence contracts for ETFs (NAV/t
 ### Authenticated provider-neutral market-data intake
 
 A server-side feed intake boundary now verifies provider-authenticated messages against protected provider registration, server-owned independence groups and symbol allowlists. It checks receiver clock skew, feed latency, provider rate limits, sequence replay/gaps and quote integrity; repeated authentication failures halt the provider pending approved review. Invalid messages are blocked or quarantined, never replaced with invented prices. See [authenticated market-feed intake](docs/authenticated-market-feed-intake.md). This is not a connected live feed: provider-specific authentication, shared durable sequence/rate state, heartbeats, outage alerting, secrets and real provider adapters remain to be integrated.
+
+
+### Fail-closed broker account reconciliation
+
+A provider-neutral broker snapshot reconciliation core now compares authenticated account snapshots against Sentinel's expected balances, equity, margin, positions and order/fill state. It detects stale or replayed snapshots, identity mismatches, external/manual broker positions and orders, missing internal records, quantity/status/fill differences and cash or margin discrepancies. Unknown order outcomes remain fully risk-counted and block reconciliation until explicitly resolved. Even a successful reconciliation never authorises new exposure; broker connectivity, durable event sequencing, adapter authentication and live order submission remain unconnected and disabled. See [broker reconciliation](docs/broker-reconciliation.md).
