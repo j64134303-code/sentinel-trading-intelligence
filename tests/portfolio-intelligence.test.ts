@@ -26,7 +26,7 @@ const policy = {
 };
 const positions: PortfolioLeg[] = [
   {positionId:"p1",symbol:"EURUSD",assetClass:"FOREX",side:"LONG",state:"OPEN",notionalAccount:10_000,riskAmountAccount:40,currencyExposureAccount:{EUR:10_000,USD:-10_000},factorExposureAccount:{USD_RATE_BETA:5_000,EQUITY_BETA:2_000},sector:"FX",venue:"broker-a",liquidityDaysToExit:.1,stressLossesAccount:{RATE_SHOCK:80,GAP:50}},
-  {positionId:"p2",symbol:"GBPUSD",assetClass:"FOREX",side:"LONG",notionalAccount:8_000,riskAmountAccount:35,currencyExposureAccount:{GBP:8_000,USD:-8_000},factorExposureAccount:{USD_RATE_BETA:5_000,EQUITY_BETA:3_000},sector:"FX",venue:"broker-a",liquidityDaysToExit:.2,stressLossesAccount:{RATE_SHOCK:70,GAP:60}}
+  {positionId:"p2",symbol:"GBPUSD",assetClass:"FOREX",side:"LONG",state:"OPEN",notionalAccount:8_000,riskAmountAccount:35,currencyExposureAccount:{GBP:8_000,USD:-8_000},factorExposureAccount:{USD_RATE_BETA:5_000,EQUITY_BETA:3_000},sector:"FX",venue:"broker-a",liquidityDaysToExit:.2,stressLossesAccount:{RATE_SHOCK:70,GAP:60}}
 ];
 const base: PortfolioIntelligenceInput = {
   equityAccount:10_000,portfolioDrawdownPct:2,asOf:1_800_000_000_000,positions,
