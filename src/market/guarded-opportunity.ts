@@ -65,3 +65,23 @@ export function assessSpecialistContextualOpportunity(
  const verdict=!identityValid?"BLOCK":contextual.verdict==="BLOCK"?"BLOCK":contextual.verdict==="WAIT"||!specialist.readyForAnalysis?"WAIT":"ELIGIBLE_FOR_REVIEW";
  return {...contextual,verdict,reasons:[...contextual.reasons,...(!identityValid?["Specialist evidence asset class, symbol or timestamp does not match the opportunity"]:[]),...specialist.findings.map(x=>x.message)],specialistReady:identityValid&&specialist.readyForAnalysis,specialistFindings:specialist.findings,orderSubmitted:false};
 }
+
+ 
+import {assessMicrostructure,type MicrostructureSnapshot,type MicrostructurePolicy} from "./microstructure-intelligence.ts";
+
+export function assessMicrostructureProtectedOpportunity(
+ input:HorizonGuardedOpportunityInput,
+ alignment:AlignmentResult,
+ executionTimeframe:SupportedTimeframe,
+ contextPolicy:TimeframeContextPolicy,
+ envelope:EvidenceEnvelope,
+ specialistEvidence:SpecialistMarketEvidence,
+ specialistPolicy:SpecialistEvidencePolicy,
+ microstructureSnapshot:MicrostructureSnapshot,
+ microstructurePolicy:MicrostructurePolicy
+):ReturnType<typeof assessSpecialistContextualOpportunity> & {microstructure:ReturnType<typeof assessMicrostructure>} {
+ const base=assessSpecialistContextualOpportunity(input,alignment,executionTimeframe,contextPolicy,envelope,specialistEvidence,specialistPolicy);
+ const microstructure=assessMicrostructure(microstructureSnapshot,microstructurePolicy);
+ const verdict=base.verdict==="BLOCK"||microstructure.status==="BLOCK"?"BLOCK":base.verdict==="WAIT"?"WAIT":base.verdict==="ELIGIBLE_FOR_REVIEW"?"ELIGIBLE_FOR_REVIEW":"WAIT";
+ return {...base,verdict,reasons:[...base.reasons,...microstructure.findings.map(x=>x.message)],microstructure,orderSubmitted:false};
+}
