@@ -6,6 +6,7 @@ import { canPromoteStrategy } from "../src/strategy/registry.ts";
 import { assessMultiTimeframe } from "../src/market/multi-timeframe.ts";
 import { assessStructure } from "../src/market/structure.ts";
 import { estimateExecutionCost } from "../src/execution/cost-model.ts";
+import { assessEventRisk } from "../src/market/event-risk.ts";
 import type { Candle } from "../src/contracts/trading.ts";
 
 const candles: Candle[] = Array.from({length:40}, (_,i) => {
@@ -64,4 +65,26 @@ test("execution cost model includes spread, two-sided commission and slippage", 
 test("execution cost model rejects invalid quotes and unbounded inputs", () => {
   assert.equal(estimateExecutionCost({bid:102,ask:101,quantity:1,contractMultiplier:1,commissionPerSide:0,slippageBpsPerSide:2}), null);
   assert.equal(estimateExecutionCost({bid:100,ask:101,quantity:1,contractMultiplier:1,commissionPerSide:0,slippageBpsPerSide:10_001}), null);
+});
+
+test("high-impact relevant events activate the configured blackout", () => {
+  const result = assessEventRisk({now:1_000_000,relevantCurrencies:["USD","EUR"],blackoutBeforeMs:60_000,blackoutAfterMs:30_000,events:[
+    {id:"cpi",name:"Inflation release",currency:"USD",impact:"HIGH",scheduledAt:1_030_000},
+    {id:"minor",name:"Minor release",currency:"EUR",impact:"LOW",scheduledAt:1_010_000}
+  ]});
+  assert.equal(result.blocked, true);
+  assert.equal(result.activeEvents.length, 1);
+});
+test("economic event gate fails closed on malformed calendar data", () => {
+  const result = assessEventRisk({now:1_000_000,relevantCurrencies:["USD"],blackoutBeforeMs:60_000,blackoutAfterMs:30_000,events:[
+    {id:"bad",name:"Bad timestamp",currency:"USD",impact:"HIGH",scheduledAt:Number.NaN}
+  ]});
+  assert.equal(result.blocked, true);
+});
+test("irrelevant currency and low-impact events do not trigger high-impact blackout", () => {
+  const result = assessEventRisk({now:1_000_000,relevantCurrencies:["EUR"],blackoutBeforeMs:60_000,blackoutAfterMs:30_000,events:[
+    {id:"usd",name:"US release",currency:"USD",impact:"HIGH",scheduledAt:1_000_000},
+    {id:"eur-low",name:"Low event",currency:"EUR",impact:"LOW",scheduledAt:1_000_000}
+  ]});
+  assert.equal(result.blocked, false);
 });
