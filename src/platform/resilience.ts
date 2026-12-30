@@ -20,7 +20,9 @@ export const DEFAULT_CIRCUIT_POLICY: CircuitPolicy = {
 /** Deterministic circuit breaker for unreliable external dependencies. */
 export class CircuitBreaker {
   private snapshot: CircuitSnapshot = { state: "CLOSED", consecutiveFailures: 0, halfOpenSuccesses: 0 };
-  constructor(private readonly policy: CircuitPolicy = DEFAULT_CIRCUIT_POLICY) {
+  private readonly policy: CircuitPolicy;
+  constructor(policy: CircuitPolicy = DEFAULT_CIRCUIT_POLICY) {
+    this.policy = { ...policy };
     if (!Number.isInteger(policy.failureThreshold) || policy.failureThreshold < 1 ||
         !Number.isFinite(policy.resetAfterMs) || policy.resetAfterMs < 1 ||
         !Number.isInteger(policy.halfOpenSuccessesToClose) || policy.halfOpenSuccessesToClose < 1) {
