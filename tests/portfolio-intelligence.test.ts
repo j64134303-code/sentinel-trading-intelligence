@@ -9,12 +9,16 @@ const policy = {
   maxAssetClassNotionalPct: 200,
   maxSectorNotionalPct: 150,
   maxVenueNotionalPct: 200,
-  maxCurrencyNetExposurePct: 100,\n  maxCurrencyGrossExposurePct: 250,
+  maxCurrencyNetExposurePct: 100,
+  maxCurrencyGrossExposurePct: 250,
   maxCorrelatedPairRiskPct: 1,
   correlationThreshold: 0.7,
   maxStressLossPct: 2,
   maxLiquidityDaysToExit: 3,
-  maxCorrelationAgeMs: 86_400_000,\n  maxPortfolioDrawdownPct: 15,\n  maxPositions: 50,\n  maxCorrelationRecords: 1_225,
+  maxCorrelationAgeMs: 86_400_000,
+  maxPortfolioDrawdownPct: 15,
+  maxPositions: 50,
+  maxCorrelationRecords: 1_225,
   minCorrelationSamples: 100,
   requireCompleteCorrelationMatrix: true
 };
@@ -33,7 +37,8 @@ test("aggregates cross-position, asset-class, currency, venue and stress exposur
  assert.equal(r.status,"CLEAR");
  assert.equal(r.metrics.totalStopRiskPct,.75);
  assert.equal(r.metrics.grossNotionalPct,180);
- assert.equal(r.metrics.currencyNetExposurePct.USD,-180);\n assert.equal(r.metrics.currencyGrossExposurePct.USD,180);
+ assert.equal(r.metrics.currencyNetExposurePct.USD,-180);
+ assert.equal(r.metrics.currencyGrossExposurePct.USD,180);
  assert.equal(r.metrics.stressLossPct.RATE_SHOCK,1.5);
  assert.equal(r.isTradeInstruction,false);
 });
@@ -89,7 +94,16 @@ test("blocks illiquid positions and invalid risk policy",()=>{
  assert.equal(invalid.status,"BLOCK");
 });
 
-test("drawdown, gross currency exposure and excessive input counts block",()=>{\n const drawdown=assessPortfolioIntelligence({...base,portfolioDrawdownPct:15});\n assert.ok(drawdown.reasons.some(x=>x.includes("drawdown")));\n const gross=assessPortfolioIntelligence({...base,policy:{...policy,maxCurrencyGrossExposurePct:100}});\n assert.ok(gross.reasons.some(x=>x.includes("Currency gross-factor")));\n const tooMany=assessPortfolioIntelligence({...base,positions:Array.from({length:51},(_,i)=>({...positions[0],positionId:"id-"+i,symbol:"S"+i}))});\n assert.equal(tooMany.status,"BLOCK");\n});\n\ntest("empty portfolio is clear only with valid account and policy",()=>{
+test("drawdown, gross currency exposure and excessive input counts block",()=>{
+ const drawdown=assessPortfolioIntelligence({...base,portfolioDrawdownPct:15});
+ assert.ok(drawdown.reasons.some(x=>x.includes("drawdown")));
+ const gross=assessPortfolioIntelligence({...base,policy:{...policy,maxCurrencyGrossExposurePct:100}});
+ assert.ok(gross.reasons.some(x=>x.includes("Currency gross-factor")));
+ const tooMany=assessPortfolioIntelligence({...base,positions:Array.from({length:51},(_,i)=>({...positions[0],positionId:"id-"+i,symbol:"S"+i}))});
+ assert.equal(tooMany.status,"BLOCK");
+});
+
+test("empty portfolio is clear only with valid account and policy",()=>{
  const r=assessPortfolioIntelligence({...base,positions:[],correlations:[]});
  assert.equal(r.status,"CLEAR");
  assert.equal(r.metrics.grossNotionalPct,0);
