@@ -10,7 +10,7 @@ const trades:PerformanceTrade[]=[
 test("reports net performance after costs and benchmark excess return",()=>{
  const r=assessStrategyPerformance({initialEquity:1000,trades,policy,benchmark:{id:"cash",returnPct:0.2}});
  assert.equal(r.status,"PASS"); assert.equal(r.netPnl,8); assert.equal(r.totalCosts,5);
- assert.equal(r.tradeCount,3); assert.equal(r.profitFactor,2); assert.equal(r.benchmark?.excessReturnPct,0.6);
+ assert.equal(r.tradeCount,3); assert.equal(r.profitFactor,2); assert.ok(Math.abs((r.benchmark?.excessReturnPct ?? 0)-0.6)<1e-10);
  assert.ok(r.winRateWilson95Pct && r.winRateWilson95Pct.lower<r.winRatePct && r.winRateWilson95Pct.upper>r.winRatePct);
  assert.equal(r.isTradeInstruction,false);
 });
