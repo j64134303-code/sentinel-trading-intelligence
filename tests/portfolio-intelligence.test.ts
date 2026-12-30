@@ -25,7 +25,7 @@ const policy = {
   requireCompleteCorrelationMatrix: true
 };
 const positions: PortfolioLeg[] = [
-  {positionId:"p1",symbol:"EURUSD",assetClass:"FOREX",side:"LONG",notionalAccount:10_000,riskAmountAccount:40,currencyExposureAccount:{EUR:10_000,USD:-10_000},factorExposureAccount:{USD_RATE_BETA:5_000,EQUITY_BETA:2_000},sector:"FX",venue:"broker-a",liquidityDaysToExit:.1,stressLossesAccount:{RATE_SHOCK:80,GAP:50}},
+  {positionId:"p1",symbol:"EURUSD",assetClass:"FOREX",side:"LONG",state:"OPEN",notionalAccount:10_000,riskAmountAccount:40,currencyExposureAccount:{EUR:10_000,USD:-10_000},factorExposureAccount:{USD_RATE_BETA:5_000,EQUITY_BETA:2_000},sector:"FX",venue:"broker-a",liquidityDaysToExit:.1,stressLossesAccount:{RATE_SHOCK:80,GAP:50}},
   {positionId:"p2",symbol:"GBPUSD",assetClass:"FOREX",side:"LONG",notionalAccount:8_000,riskAmountAccount:35,currencyExposureAccount:{GBP:8_000,USD:-8_000},factorExposureAccount:{USD_RATE_BETA:5_000,EQUITY_BETA:3_000},sector:"FX",venue:"broker-a",liquidityDaysToExit:.2,stressLossesAccount:{RATE_SHOCK:70,GAP:60}}
 ];
 const base: PortfolioIntelligenceInput = {
@@ -115,4 +115,20 @@ test("empty portfolio is clear only with valid account and policy",()=>{
  const r=assessPortfolioIntelligence({...base,positions:[],correlations:[]});
  assert.equal(r.status,"CLEAR");
  assert.equal(r.metrics.grossNotionalPct,0);
+});
+
+test("pending and unreconciled orders remain fully counted in portfolio risk",()=>{
+ const pending={...positions[0],positionId:"pending-1",symbol:"USDJPY",state:"PENDING" as const,riskAmountAccount:80,notionalAccount:5_000};
+ const unknown={...positions[1],positionId:"unknown-1",symbol:"AUDUSD",state:"UNKNOWN" as const,riskAmountAccount:90,notionalAccount:4_000};
+ const correlations=[
+  {...base.correlations[0],symbolB:"USDJPY",correlation:.1},
+  {...base.correlations[0],symbolA:"EURUSD",symbolB:"AUDUSD",correlation:.2},
+  {...base.correlations[0],symbolA:"GBPUSD",symbolB:"USDJPY",correlation:.1},
+  {...base.correlations[0],symbolA:"GBPUSD",symbolB:"AUDUSD",correlation:.1},
+  {...base.correlations[0],symbolA:"USDJPY",symbolB:"AUDUSD",correlation:.1}
+ ];
+ const result=assessPortfolioIntelligence({...base,positions:[...positions,pending,unknown],correlations});
+ assert.equal(result.status,"BLOCK");
+ assert.ok(result.metrics.totalStopRiskPct > 2);
+ assert.ok(result.reasons.some(x=>x.includes("stop-risk")));
 });
