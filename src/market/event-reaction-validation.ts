@@ -20,13 +20,22 @@ export interface EventReactionWalkForwardResult {
  regimes:{id:string;samples:number;directionalAccuracyPct:number;meanIncrementalNetBps:number}[];
  clusters:{count:number;largestShare:number};
  matchedControl:{eventNetMeanBps:number;controlNetMeanBps:number;incrementalNetMeanBps:number};
- multipleTesting:{rawAlpha:number;bonferroniAlpha:number;hypotheses:number};
+ multipleTesting:{rawAlpha:number;bonferroniAlpha:number;hypotheses:number;clusterPositiveCount:number;clusterCount:number;oneSidedSignTestPValue:number;bonferroniAdjustedPValue:number;passed:boolean};
  findings:string[];
  learnedReactionIsTradeSignal:false;
  orderAuthorised:false;
 }
 const finite=(x:number)=>Number.isFinite(x);
 const mean=(xs:number[])=>xs.reduce((a,b)=>a+b,0)/xs.length;
+function signTestTail(positive:number,total:number):number{
+ if(total<=0)return 1;
+ const logs:number[]=[];
+ for(let k=positive;k<=total;k++){
+  let logChoose=0;for(let j=1;j<=k;j++)logChoose+=Math.log(total-j+1)-Math.log(j);
+  logs.push(logChoose-total*Math.log(2));
+ }
+ const peak=Math.max(...logs);return Math.min(1,Math.exp(peak)*logs.reduce((sum,x)=>sum+Math.exp(x-peak),0));
+}
 function fit(xs:readonly EventReactionFoldSample[]):{a:number;b:number}|null{
  const mx=mean(xs.map(x=>x.surpriseZScore)),my=mean(xs.map(x=>x.forwardReturnBps));
  let xx=0,xy=0;for(const x of xs){xx+=(x.surpriseZScore-mx)**2;xy+=(x.surpriseZScore-mx)*(x.forwardReturnBps-my);}
@@ -44,12 +53,12 @@ export function assessEventReactionWalkForward(e:EventReactionWalkForwardEvidenc
  const zeroFolds={count:0,passed:0,failed:0},zeroClusters={count:0,largestShare:0},zeroControl={eventNetMeanBps:0,controlNetMeanBps:0,incrementalNetMeanBps:0};
  if(!e||!p||!identity.symbol.trim()||!identity.assetClass.trim()||!identity.category.trim()||!identity.modelVersion.trim()||!Number.isInteger(e.horizonSeconds)||e.horizonSeconds<=0||!Number.isInteger(e.reactionWindowSeconds)||e.reactionWindowSeconds<=0||!finite(e.now)||!finite(e.observedAt)||e.observedAt>e.now||e.now-e.observedAt>365*86_400_000||!Array.isArray(e.samples)||e.samples.length>100_000||
  !Number.isInteger(p.minimumTrainingSamples)||p.minimumTrainingSamples<10||!Number.isInteger(p.minimumValidationSamples)||p.minimumValidationSamples<5||!Number.isInteger(p.validationWindowSamples)||p.validationWindowSamples<p.minimumValidationSamples||!Number.isInteger(p.maximumFolds)||p.maximumFolds<2||p.maximumFolds>20||!Number.isInteger(p.minimumFolds)||p.minimumFolds<2||p.minimumFolds>p.maximumFolds||!Number.isInteger(p.minimumRegimeSamples)||p.minimumRegimeSamples<5||!finite(p.minimumRegimeDirectionalAccuracy)||p.minimumRegimeDirectionalAccuracy<0.5||p.minimumRegimeDirectionalAccuracy>1||!finite(p.minimumMeanIncrementalNetBps)||!finite(p.maximumClusterShare)||p.maximumClusterShare<=0||p.maximumClusterShare>1||!finite(p.familywiseAlpha)||p.familywiseAlpha<=0||p.familywiseAlpha>=0.5||!Number.isInteger(p.numberOfHypotheses)||p.numberOfHypotheses<1||!finite(p.maximumAbsoluteSurpriseZScore)||p.maximumAbsoluteSurpriseZScore<=0){
- findings.push("Evidence identity, freshness, bounds or policy is invalid");return result("REJECTED",zeroFolds,[],zeroClusters,zeroControl,{rawAlpha:0,bonferroniAlpha:0,hypotheses:0});
+ findings.push("Evidence identity, freshness, bounds or policy is invalid");return result("REJECTED",zeroFolds,[],zeroClusters,zeroControl,{rawAlpha:0,bonferroniAlpha:0,hypotheses:0,clusterPositiveCount:0,clusterCount:0,oneSidedSignTestPValue:1,bonferroniAdjustedPValue:1,passed:false});
  }
  const xs=[...e.samples].sort((a,b)=>a.releaseAt-b.releaseAt),ids=new Set<string>(),clusterCounts=new Map<string,number>(),closedClusters=new Set<string>();let previousEnd=-Infinity,previousCluster="";
  for(const x of xs){
   if(!x||typeof x.eventId!=="string"||!x.eventId.trim()||ids.has(x.eventId)||typeof x.clusterId!=="string"||!x.clusterId.trim()||typeof x.regimeId!=="string"||!x.regimeId.trim()||!finite(x.releaseAt)||(x.releaseAt<=previousEnd&&x.clusterId!==previousCluster)||closedClusters.has(x.clusterId)&&x.clusterId!==previousCluster||!finite(x.surpriseZScore)||Math.abs(x.surpriseZScore)>p.maximumAbsoluteSurpriseZScore||!finite(x.forwardReturnBps)||!finite(x.roundTripCostBps)||x.roundTripCostBps<0||!finite(x.matchedControlReturnBps)||!finite(x.matchedControlCostBps)||x.matchedControlCostBps<0){
-   findings.push("Samples contain duplicate IDs, overlapping windows, malformed values or missing cluster/regime/control matches");return result("REJECTED",zeroFolds,[],zeroClusters,zeroControl,{rawAlpha:p.familywiseAlpha,bonferroniAlpha:p.familywiseAlpha/p.numberOfHypotheses,hypotheses:p.numberOfHypotheses});
+   findings.push("Samples contain duplicate IDs, overlapping windows, malformed values or missing cluster/regime/control matches");return result("REJECTED",zeroFolds,[],zeroClusters,zeroControl,{rawAlpha:p.familywiseAlpha,bonferroniAlpha:p.familywiseAlpha/p.numberOfHypotheses,hypotheses:p.numberOfHypotheses,clusterPositiveCount:0,clusterCount:0,oneSidedSignTestPValue:1,bonferroniAdjustedPValue:1,passed:false});
   }
   if(previousCluster&&x.clusterId!==previousCluster)closedClusters.add(previousCluster);ids.add(x.eventId);clusterCounts.set(x.clusterId,(clusterCounts.get(x.clusterId)??0)+1);previousEnd=Math.max(previousEnd,x.releaseAt+identity.reactionWindowSeconds*1000);previousCluster=x.clusterId;
  }
@@ -85,8 +94,11 @@ export function assessEventReactionWalkForward(e:EventReactionWalkForwardEvidenc
  }
  const eventNet=mean(xs.map(x=>x.forwardReturnBps-x.roundTripCostBps)),controlNet=mean(xs.map(x=>x.matchedControlReturnBps-x.matchedControlCostBps)),incremental=eventNet-controlNet;
  const matched={eventNetMeanBps:eventNet,controlNetMeanBps:controlNet,incrementalNetMeanBps:incremental};
- const multiple={rawAlpha:p.familywiseAlpha,bonferroniAlpha:p.familywiseAlpha/p.numberOfHypotheses,hypotheses:p.numberOfHypotheses};
+ const clusterEffects=[...clusterCounts.keys()].map(id=>{const group=xs.filter(x=>x.clusterId===id);return mean(group.map(x=>(x.forwardReturnBps-x.roundTripCostBps)-(x.matchedControlReturnBps-x.matchedControlCostBps)));});
+ const clusterPositiveCount=clusterEffects.filter(x=>x>0).length,clusterCount=clusterEffects.length,signP=signTestTail(clusterPositiveCount,clusterCount),adjustedP=Math.min(1,signP*p.numberOfHypotheses),bonferroniAlpha=p.familywiseAlpha/p.numberOfHypotheses;
+ const multiple={rawAlpha:p.familywiseAlpha,bonferroniAlpha,hypotheses:p.numberOfHypotheses,clusterPositiveCount,clusterCount,oneSidedSignTestPValue:signP,bonferroniAdjustedPValue:adjustedP,passed:adjustedP<=p.familywiseAlpha};
  if(folds.passed<folds.count)findings.push("Not every rolling-origin fold passed");
+ if(!multiple.passed)findings.push("Cluster-level matched-control sign test does not pass Bonferroni family-wise correction");
  if(incremental<p.minimumMeanIncrementalNetBps)findings.push("Overall event effect does not beat the matched non-event control after costs");
  if(findings.length)return result("REJECTED",folds,regimes,clusterInfo,matched,multiple);
  return result("ROBUST",folds,regimes,clusterInfo,matched,multiple);
