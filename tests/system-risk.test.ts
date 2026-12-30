@@ -28,7 +28,6 @@ test("missing specialist evidence is reported explicitly",()=>{
 });
 
 
-const commonStocks={venueOpen:true,tradingHalted:false,corporateActionsCurrent:true,earningsBlackout:false,borrowVerified:true};
 test("ETF risk requires NAV, tracking, holdings, creation/redemption and underlying liquidity",()=>{
  const etf={...base,etf:{venueOpen:true,tradingHalted:false,navPremiumDiscountPct:0.1,trackingDifferencePct:0.1,holdingsCurrent:true,creationRedemptionHealthy:true,underlyingLiquidityScore:90}};
  assert.equal(assessSystemRisk("ETF",etf,p).status,"CLEAR");
