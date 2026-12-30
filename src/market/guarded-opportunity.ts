@@ -133,3 +133,22 @@ export function assessEventReactionProtectedOpportunity(
  const verdict=!identityMatches||reaction.status==="REJECTED"?"BLOCK":base.verdict==="BLOCK"?"BLOCK":base.verdict==="WAIT"||reaction.status!=="VALIDATED"?"WAIT":"ELIGIBLE_FOR_REVIEW";
  return {...base,verdict,reasons:[...base.reasons,...(!identityMatches?["Event reaction evidence identity does not match the exact instrument, category, horizon, reaction window or model version"]:[]),...reaction.findings],eventReaction:reaction,orderSubmitted:false};
 }
+
+
+import type {EventReactionWalkForwardEvidence,EventReactionWalkForwardPolicy} from "./event-reaction-validation.ts";
+import {assessEventReactionWalkForward} from "./event-reaction-validation.ts";
+
+/** Rolling event research can only withhold an existing review; it never creates trade authority. */
+export function assessWalkForwardEventProtectedOpportunity(
+ base:Pick<HorizonGuardedOpportunityResult,"verdict"|"reasons"|"holdingPeriodSeconds"|"orderSubmitted">,
+ expectedSymbol:string,
+ expectedAssetClass:string,
+ expectedCategory:string,
+ evidence:EventReactionWalkForwardEvidence,
+ policy:EventReactionWalkForwardPolicy
+):Pick<HorizonGuardedOpportunityResult,"verdict"|"reasons"|"holdingPeriodSeconds"|"orderSubmitted"> & {eventWalkForward:ReturnType<typeof assessEventReactionWalkForward>} {
+ const eventWalkForward=assessEventReactionWalkForward(evidence,policy);
+ const identityMatches=Boolean(evidence&&typeof expectedSymbol==="string"&&evidence.symbol.toUpperCase()===expectedSymbol.trim().toUpperCase()&&evidence.assetClass===expectedAssetClass&&evidence.category===expectedCategory&&evidence.horizonSeconds===base.holdingPeriodSeconds);
+ const verdict=!identityMatches||eventWalkForward.status==="REJECTED"?"BLOCK":base.verdict==="BLOCK"?"BLOCK":base.verdict==="WAIT"||eventWalkForward.status!=="ROBUST"?"WAIT":"ELIGIBLE_FOR_REVIEW";
+ return {...base,verdict,reasons:[...base.reasons,...(!identityMatches?["Rolling event research identity does not match the exact instrument, system, category or holding horizon"]:[]),...eventWalkForward.findings],eventWalkForward,orderSubmitted:false};
+}
