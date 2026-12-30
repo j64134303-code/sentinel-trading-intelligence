@@ -39,3 +39,16 @@ test("costs reduce reported net reaction and model never authorises a trade",()=
  const r=assessEventReaction(evidence(s),policy);assert.ok((r.outOfSample?.meanNetReactionBps??0)<(r.outOfSample?.meanAbsoluteErrorBps??Infinity));
  assert.equal(r.orderAuthorised,false);
 });
+
+import {assessEventReactionProtectedOpportunity} from "../src/market/guarded-opportunity.ts";
+test("event reaction validation can only preserve or withhold an existing review",()=>{
+ const reaction=assessEventReaction(evidence(),policy);
+ const base={verdict:"ELIGIBLE_FOR_REVIEW" as const,reasons:[],holdingPeriodSeconds:300,orderSubmitted:false as const};
+ const ok=assessEventReactionProtectedOpportunity(base,"EURUSD","FOREX","INFLATION",900,"reaction-v1",reaction);
+ assert.equal(ok.verdict,"ELIGIBLE_FOR_REVIEW");
+ const mismatch=assessEventReactionProtectedOpportunity(base,"GBPUSD","FOREX","INFLATION",900,"reaction-v1",reaction);
+ assert.equal(mismatch.verdict,"BLOCK");
+ const unvalidated=assessEventReaction(evidence(makeSamples(12)),policy);
+ assert.equal(assessEventReactionProtectedOpportunity(base,"EURUSD","FOREX","INFLATION",900,"reaction-v1",unvalidated).verdict,"WAIT");
+ assert.equal(ok.orderSubmitted,false);
+});
