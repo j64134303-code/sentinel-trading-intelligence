@@ -170,3 +170,23 @@ Sentinel engineering consequences:
 8. Only then consider a small, explicitly approved live pilot; no automatic promotion.
 
 A green CI run only verifies software checks. It is not evidence of an edge, profitability or live readiness.
+
+## Specialist market evidence architecture
+
+Sentinel now has a typed specialist-evidence contract for Forex, crypto, precious metals, energy, agriculture, individual equities, ETFs, indices, bonds, futures and options. It validates domain-specific evidence rather than applying one generic indicator checklist:
+
+- Forex: base/quote identity, rate differential, event timing, rollover awareness, session liquidity and currency exposure.
+- Crypto: venue and withdrawal health, spot/perpetual basis, funding, order-book depth, on-chain activity, token unlocks, contract/network verification and custody concentration.
+- Precious metals: real-yield and dollar context, central-bank demand, spot/futures basis and session liquidity.
+- Energy: inventory surprise, production/weather disruption, curve shape, delivery terms and expiry/notice dates.
+- Agriculture: crop/weather conditions, stocks-to-use, trade-policy risk, delivery and at least five years of seasonal evidence.
+- Equities: financial condition, filings, earnings proximity, corporate actions, sector-relative strength and borrow availability.
+- ETFs: NAV premium/discount, tracking difference, flows, underlying liquidity, current holdings and creation/redemption health.
+- Indices: advance/decline breadth, constituent breadth/concentration, cash/futures basis and auction/halt risk.
+- Bonds: yield, duration, convexity, credit spread, issuer credit and settlement.
+- Futures: basis, open interest, roll timing, first notice, delivery eligibility and variation-margin stress.
+- Options: implied/realised volatility, volatility percentile, skew, Greeks, exercise style, expiry and assignment risk.
+
+The guarded opportunity pipeline requires the specialist evidence asset class, symbol and timestamp to match the candidate opportunity, and combines it with the existing multi-timeframe and holding-horizon gates. Evidence failures block or wait; the specialist assessment never authorises an order.
+
+This is an evidence-validation framework, not a connected live research terminal. Data adapters, provenance/signature verification, point-in-time historical datasets, corporate-action/contract-roll normalization, market calendars, trained models, robust backtests and independent validation remain necessary before performance claims or any live deployment. Source groups must represent genuinely independent origins; labels alone do not establish independence.
