@@ -70,3 +70,8 @@ The product eligibility gate records jurisdiction, provider authorisation, produ
 ### Fault containment and dependency resilience
 
 A deterministic circuit breaker now supports CLOSED/OPEN/HALF_OPEN states, bounded recovery probes and explicit operator reset. External dependency calls are converted into typed success/failure results; missing responses and thrown exceptions are never replaced with invented market data. Retry policy explicitly forbids retrying non-idempotent operations. This is a reusable resilience primitive; production services still need provider-specific timeouts, rate limits, distributed state, telemetry, alerting and incident runbooks.
+
+
+### Reconciled KES cash ledger
+
+An append-only ledger projection separates pending deposits, settled cash, reserved withdrawals, available cash, broker-reported cash and any broker-versus-ledger discrepancy. Deposits remain pending until an externally reconciled settlement event is appended. Withdrawals reserve available settled cash before payout; confirmed settlement consumes the reservation, while a failed payout releases it. Identical idempotent replays are harmless and conflicting replays, duplicate movements, out-of-order settlement, amount mismatches and overspending fail closed. This is a deterministic ledger core, not a production database, regulated client-money account or connected broker balance feed; durable storage, access control, signed evidence, concurrency/transaction guarantees and operational reconciliation remain required.
