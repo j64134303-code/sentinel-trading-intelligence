@@ -1,5 +1,5 @@
 import type {TradingSystem} from "../risk/system-risk.ts";
-export type ShortHorizonLabel="ONE_MINUTE"|"FOUR_MINUTES"|"FIVE_MINUTES"|"TEN_MINUTES"|"INTRADAY"|"LONGER_HORIZON";
+export type ShortHorizonLabel="ONE_MINUTE"|"FOUR_MINUTES"|"FIVE_MINUTES"|"TEN_MINUTES"|"INTRADAY"|"HOURLY"|"DAILY"|"WEEKLY"|"MONTHLY"|"YEARLY";
 export interface TradeHorizonEvidence {
  system:TradingSystem;symbol:string;analysisTimeframe:string;holdingPeriodSeconds:number;
  observedAt:number;now:number;feedLatencyMs:number;executionLatencyMs:number;
@@ -19,7 +19,7 @@ export interface TradeHorizonAssessment {
  reasons:string[];orderSubmitted:false;
 }
 const systems:TradingSystem[]=["FOREX","BINARY_OPTIONS","SPORTS_BETTING","CRYPTO","SHARES_STOCKS","ETF","INDEX","PRECIOUS_METALS","ENERGY","AGRICULTURE","BONDS","FUTURES","OPTIONS"];
-const label=(seconds:number):ShortHorizonLabel=>seconds===60?"ONE_MINUTE":seconds===240?"FOUR_MINUTES":seconds===300?"FIVE_MINUTES":seconds===600?"TEN_MINUTES":seconds<3600?"INTRADAY":"LONGER_HORIZON";
+const label=(seconds:number):ShortHorizonLabel=>seconds===60?"ONE_MINUTE":seconds===240?"FOUR_MINUTES":seconds===300?"FIVE_MINUTES":seconds===600?"TEN_MINUTES":seconds<3600?"INTRADAY":seconds<86_400?"HOURLY":seconds<604_800?"DAILY":seconds<2_678_400?"WEEKLY":seconds<31_536_000?"MONTHLY":"YEARLY";
 export function assessTradeHorizon(e:TradeHorizonEvidence,p:TradeHorizonPolicy):TradeHorizonAssessment{
  const reasons:string[]=[];
  const out=(verdict:TradeHorizonAssessment["verdict"]):TradeHorizonAssessment=>({
