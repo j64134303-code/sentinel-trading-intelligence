@@ -1,0 +1,23 @@
+# Specialist risk engines and persistent control state
+
+Sentinel has distinct system-specific risk assessments. All systems share the central account-loss and drawdown veto, but each requires its own evidence and thresholds. Policies are explicit inputs and must be stored in protected configuration; no strategy may relax them.
+
+| System | Dedicated safety evidence |
+|---|---|
+| Forex | Trading session, macro blackout, weekend gaps, rollover costs, margin level, spread/slippage |
+| Binary options | Authorised provider and jurisdiction, maximum loss, payout ratio, expiry, independent price feed |
+| Sports betting | Authorised operator and jurisdiction, verified event/odds, suspended-market state, event integrity, stake cap |
+| Crypto | Exchange health, withdrawals, funding, liquidation buffer, custody/counterparty and token-contract risk |
+| Shares/stocks | Exchange session, trading halts, corporate actions, earnings blackout, borrow availability |
+| ETFs/indexes | Session/halts and corporate-action or constituent/basket evidence |
+| Metals/energy/agriculture | Contract expiry/delivery, inventory/crop/weather/supply shocks |
+| Bonds | Issuer credit, duration stress and settlement |
+| Futures/options | Contract terms, expiry, settlement and margin stress |
+
+Every assessment fails closed on missing, malformed, stale or out-of-range evidence. A local system failure pauses that system; account loss/drawdown or unreliable global state halts all new exposure. These modules do not place bets or trades.
+
+## Shared risk-control state
+
+The control-state service uses versioned append events and an atomic compare-and-append store contract. It supports global halt, per-system pause, strategy quarantine and independently approved resume/clear operations. A stale concurrent writer must fail closed. Every production adapter must implement `appendIfVersion` as a durable, transactional, cross-worker atomic operation with immutable audit history.
+
+The included in-memory adapter exists only for unit tests and process-local demonstrations. It is NOT durable and must never be used in production. Production database schema, transaction isolation, authenticated operator identity, tamper-evident audit, alert delivery, multi-region recovery and end-to-end broker-gateway enforcement remain unimplemented. Execution stays disabled.
