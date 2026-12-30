@@ -9,7 +9,7 @@ function samples(n=50):EventReactionFoldSample[]{
 const evidence=(assetClass="FOREX",symbol="EURUSD",rows=samples()):EventReactionWalkForwardEvidence=>({symbol,assetClass,category:"CPI",horizonSeconds:300,reactionWindowSeconds:1,modelVersion:"wf-v1",now,observedAt:now-1000,samples:rows});
 test("rolling-origin validation passes only when every fold and regime is stable against matched controls",()=>{
  const r=assessEventReactionWalkForward(evidence(),policy);
- assert.equal(r.status,"ROBUST");assert.ok(r.folds.count>=2);assert.equal(r.folds.failed,0);
+ assert.equal(r.status,"ROBUST",JSON.stringify(r));assert.ok(r.folds.count>=2);assert.equal(r.folds.failed,0);
  assert.ok(r.matchedControl.incrementalNetMeanBps>0);assert.equal(r.multipleTesting.bonferroniAlpha,0.0025);
  assert.equal(r.orderAuthorised,false);assert.equal(r.learnedReactionIsTradeSignal,false);
 });
