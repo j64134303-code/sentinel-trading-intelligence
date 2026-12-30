@@ -22,7 +22,8 @@ export class PostgresRiskControlStore implements RiskControlStore {
    const result=await tx.query<StateRow>("SELECT version, global_halt, paused_systems, quarantined_strategies, updated_at FROM sentinel_risk_control_state WHERE singleton_id = 1");
    if(result.rows.length!==1)throw new Error("Risk-control state row missing or duplicated; fail closed");
    const state=decodeState(result.rows[0]);
-   await verifyAuditChain(tx);
+   const auditCount=await verifyAuditChain(tx);
+   if(auditCount!==state.version)throw new Error("Risk-control state/audit version mismatch; fail closed");
    return state;
   });
  }
@@ -32,7 +33,8 @@ export class PostgresRiskControlStore implements RiskControlStore {
    const locked=await tx.query<StateRow>("SELECT version, global_halt, paused_systems, quarantined_strategies, updated_at FROM sentinel_risk_control_state WHERE singleton_id = 1 FOR UPDATE");
    if(locked.rows.length!==1)throw new Error("Risk-control state row missing or duplicated; fail closed");
    const current=decodeState(locked.rows[0]);
-   await verifyAuditChain(tx);
+   const auditCount=await verifyAuditChain(tx);
+   if(auditCount!==current.version)throw new Error("Risk-control state/audit version mismatch; fail closed");
    if(current.version!==expectedVersion)return {ok:false,state:current};
    const next=reduceRiskControl(current,event);
    const last=await tx.query<{event_hash:string}>("SELECT event_hash FROM sentinel_risk_control_events ORDER BY sequence DESC LIMIT 1");
@@ -60,7 +62,7 @@ function canonicalJson(value:unknown):string{
  const object=value as Record<string,unknown>;
  return "{"+Object.keys(object).sort().map(k=>JSON.stringify(k)+":"+canonicalJson(object[k])).join(",")+"}";
 }
-async function verifyAuditChain(tx:RiskControlSqlTransaction):Promise<void>{
+async function verifyAuditChain(tx:RiskControlSqlTransaction):Promise<number>{
  const result=await tx.query<AuditRow>("SELECT sequence,state_version,event_json,previous_hash,event_hash FROM sentinel_risk_control_events ORDER BY sequence ASC");
  let previous="0".repeat(64),expectedVersion=1;
  for(const row of result.rows){
@@ -70,4 +72,5 @@ async function verifyAuditChain(tx:RiskControlSqlTransaction):Promise<void>{
   if(hash!==row.event_hash)throw new Error("Risk-control audit hash mismatch; fail closed");
   previous=hash;expectedVersion++;
  }
+ return expectedVersion-1;
 }
