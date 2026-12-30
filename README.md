@@ -179,3 +179,8 @@ A shared research-validation gate now evaluates each specialist system independe
 ### Event reaction robustness extension
 
 The event-reaction research path now has a repeated rolling-origin extension with exact instrument/system/category/horizon identity, regime checks using out-of-sample predictions, simultaneous-event cluster containment, matched non-event comparisons after costs, and a cluster-level one-sided sign test with Bonferroni family-wise correction. All 13 supported trading systems are covered by tests without pooling their samples. This is still research evidence only; cluster independence, provider provenance, control matching and the declared hypothesis family require independent governance. See [event reaction walk-forward validation](docs/event-reaction-walk-forward.md).
+
+
+### Dedicated specialist risk gates
+
+Specialist risk checks now use separate typed evidence contracts for ETFs (NAV/tracking/holdings/creation-redemption), indexes (breadth/concentration/basis), precious metals (real yields and contract terms), energy and agriculture (inventory/weather/supply and seasonal evidence), futures (first notice, delivery eligibility, roll and variation margin), and options (exercise, assignment, implied volatility, liquidity and maximum loss). Each system pauses independently on its own missing or breached evidence; account-wide loss and stale global evidence still trigger the shared halt. These gates remain non-executing and require authenticated, point-in-time provider adapters before production use.
