@@ -45,3 +45,8 @@ test("full verified evidence can pass analysis readiness without enabling execut
   assert.equal(result.readyForAnalysis, true);
   assert.equal(result.liveExecutionEnabled, false);
 });
+
+
+test("agriculture exposes seasonal strategy as an explicit strategy family", () => {
+  assert.ok(getAssetClassProfile("AGRICULTURE").preferredStrategyFamilies.includes("SEASONAL"));
+});
