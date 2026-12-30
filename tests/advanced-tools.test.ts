@@ -14,7 +14,7 @@ test("position sizing respects budget and rounds down", () => {
   const result = calculatePositionSize({equity:10000,riskPct:.5,entryPrice:100,stopPrice:99,valuePerPriceUnitPerLot:100,lotStep:.01,minLot:.01,maxLot:100,estimatedRoundTripCostPerLot:1});
   assert.ok(result);
   assert.ok(result!.estimatedLoss <= result!.riskBudget);
-  assert.equal(result!.lots, .04);
+  assert.equal(result!.lots, .49);
 });
 test("position sizing refuses invalid and undersized orders", () => {
   assert.equal(calculatePositionSize({equity:0,riskPct:1,entryPrice:100,stopPrice:99,valuePerPriceUnitPerLot:1,lotStep:.01,minLot:.01,maxLot:10}), null);
