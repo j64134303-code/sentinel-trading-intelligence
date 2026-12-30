@@ -10,7 +10,7 @@ const fxInstrument: InstrumentSpec = {
   fractionalQuantityAllowed:false
 };
 const base = {
-  equity:100_000,freeMargin:80_000,riskPct:0.5,entryPrice:1.1,stopPrice:1.095,
+  equity:2_000_000,freeMargin:80_000,riskPct:0.5,entryPrice:1.1,stopPrice:1.095,
   instrument:fxInstrument,quoteToAccountRate:130,tickValuePerQuantityQuote:1,
   marginPerQuantityAccount:4_000,estimatedRoundTripCostPerQuantityAccount:50
 };
