@@ -31,3 +31,7 @@ GitHub Actions runs the same verification on pushes and pull requests.
 
 ## Not yet implemented
 Live market feeds, deeper equity valuation (DCF, cash-flow forecasting, accounting-quality and peer-normalised models), corporate actions, production-grade multi-timeframe analysis, news/calendar ingestion, realistic broker-specific fills, broker demo adapter, position monitoring, secure credential lifecycle, incident recovery, deployment observability, operator command centre, and production-grade integrations for all market and broker ecosystems. These must be built and tested before any execution capability is considered.
+
+### Market threat detection
+
+Sentinel now has a dedicated market-threat analysis layer for stale observations, insufficient baselines, abnormal price gaps, extreme candle ranges, volatility shocks, volume anomalies, rejection wicks, spread expansion, source divergence and elevated event risk. Critical threats halt decisioning; high threats force WAIT; caution-level signals are attached to otherwise valid decisions. The decision engine runs this layer before risk approval and never submits orders. This is a first defensive layer, not a substitute for licensed real-time feeds, exchange calendars, news/event verification or instrument-specific microstructure models.
