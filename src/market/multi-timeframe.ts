@@ -4,13 +4,15 @@ import { assessRegime } from "./regime.ts";
 import { assessStructure } from "./structure.ts";
 import { ema } from "./indicators.ts";
 
-export interface TimeframeInput { timeframe: "M1" | "M5" | "M15" | "M30" | "H1" | "H4" | "D1" | "W1"; candles: Candle[] }
+export type SupportedTimeframe = "M1" | "M2" | "M3" | "M4" | "M5" | "M10" | "M15" | "M30" | "H1" | "H2" | "H4" | "H8" | "D1" | "W1" | "MN1" | "Y1";
+export interface TimeframeInput { timeframe: SupportedTimeframe; candles: Candle[] }
 export interface MultiTimeframeOptions { now?: number; maxLatestBarAgeMs?: number; minimumBars?: number }
 export interface TimeframeView { timeframe: TimeframeInput["timeframe"]; regime: MarketRegime; bias: "BULLISH" | "BEARISH" | "NEUTRAL"; structure: ReturnType<typeof assessStructure>; }
 export interface AlignmentResult { views: TimeframeView[]; alignment: "BULLISH" | "BEARISH" | "MIXED" | "INSUFFICIENT"; score: number; reasons: string[] }
 
-const rank = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1"];
-const durations: Record<TimeframeInput["timeframe"], number> = { M1:60_000, M5:300_000, M15:900_000, M30:1_800_000, H1:3_600_000, H4:14_400_000, D1:86_400_000, W1:604_800_000 };
+const rank: SupportedTimeframe[] = ["M1","M2","M3","M4","M5","M10","M15","M30","H1","H2","H4","H8","D1","W1","MN1","Y1"];
+// MN1 and Y1 use calendar-aligned candles; these durations are conservative freshness defaults only.
+const durations: Record<SupportedTimeframe, number> = { M1:60_000,M2:120_000,M3:180_000,M4:240_000,M5:300_000,M10:600_000,M15:900_000,M30:1_800_000,H1:3_600_000,H2:7_200_000,H4:14_400_000,H8:28_800_000,D1:86_400_000,W1:604_800_000,MN1:2_678_400_000,Y1:31_536_000_000 };
 
 export function assessMultiTimeframe(inputs: TimeframeInput[], options: MultiTimeframeOptions = {}): AlignmentResult {
   const unique = new Set(inputs.map(x => x.timeframe));
