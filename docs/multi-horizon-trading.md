@@ -1,0 +1,7 @@
+# Multi-horizon trading intelligence
+
+Sentinel distinguishes the chart/analysis timeframe from the intended holding period or contract expiry. It supports explicit one-minute (60s), four-minute (240s), five-minute (300s), ten-minute (600s), other intraday and longer horizons. A one-minute candle is not automatically a one-minute trade.
+
+`assessTradeHorizon` is a separate fail-closed gate. It checks signal age, feed and execution latency, independent source count, venue support, exact strategy validation horizon, expected movement after round-trip costs and slippage, and (for binary contracts) exact expiry matching. Short horizons require one-minute analysis data, feed latency no greater than one second, execution latency no greater than two seconds, and at least 100 one-minute observations in the validation policy. These are conservative initial policy bounds, not claims that every market can meet them. Production thresholds must be calibrated and validated per venue, instrument and system.
+
+A strategy validated on a five-minute holding horizon cannot be assumed valid for a one-minute horizon. Short-duration contracts and ordinary positions are not interchangeable: binary options have fixed expiry and payout/settlement mechanics; spot/CFD/crypto positions need stop, spread, fill, financing and exit controls. This module assesses suitability for review only and never authorises or submits an order.
