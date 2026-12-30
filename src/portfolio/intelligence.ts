@@ -190,7 +190,7 @@ export function assessPortfolioIntelligence(
     if (!position.currencyExposureAccount || typeof position.currencyExposureAccount !== "object" || Array.isArray(position.currencyExposureAccount) || Object.keys(position.currencyExposureAccount).length === 0) {
       return block(`Currency exposures are missing or malformed for ${symbol}`);
     }
-    for (const [currency, exposure] of Object.entries(position.currencyExposureAccount)) {
+    for (const [currency, exposure] of Object.entries(position.currencyExposureAccount as Record<string, number>)) {
       const code = normalized(currency);
       if (!/^[A-Z]{3}$/.test(code) || !Number.isFinite(exposure)) {
         return block(`Currency exposure for ${symbol} is invalid`);
@@ -201,7 +201,7 @@ export function assessPortfolioIntelligence(
     if (!position.stressLossesAccount || typeof position.stressLossesAccount !== "object" || Array.isArray(position.stressLossesAccount) || Object.keys(position.stressLossesAccount).length === 0) {
       return block(`Stress-loss scenarios are missing or malformed for ${symbol}`);
     }
-    for (const [scenario, loss] of Object.entries(position.stressLossesAccount)) {
+    for (const [scenario, loss] of Object.entries(position.stressLossesAccount as Record<string, number>)) {
       if (!scenario.trim() || !Number.isFinite(loss) || loss < 0) {
         return block(`Stress loss for ${symbol} is invalid`);
       }
