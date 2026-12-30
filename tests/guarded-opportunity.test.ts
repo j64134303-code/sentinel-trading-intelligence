@@ -12,3 +12,19 @@ test("combined market gate checks both the general opportunity and exact 1/4/5/1
 test("combined gate vetoes horizon-specific stale feeds, cost failures and unvalidated strategies",()=>{assert.equal(assessMarketOpportunityForHorizon({market,marketPolicy,horizon:{...horizon(60),feedLatencyMs:1500},horizonPolicy}).verdict,"WAIT");assert.equal(assessMarketOpportunityForHorizon({market,marketPolicy,horizon:{...horizon(60),strategyValidatedForHorizon:false},horizonPolicy}).verdict,"WAIT");assert.equal(assessMarketOpportunityForHorizon({market,marketPolicy,horizon:{...horizon(60),expectedMoveBps:2},horizonPolicy}).verdict,"WAIT");});
 test("combined gate blocks mixed-symbol or mixed-time evidence",()=>{assert.equal(assessMarketOpportunityForHorizon({market,marketPolicy,horizon:{...horizon(60),symbol:"GBPUSD"},horizonPolicy}).verdict,"BLOCK");assert.equal(assessMarketOpportunityForHorizon({market,marketPolicy,horizon:{...horizon(60),now:now+1},horizonPolicy}).verdict,"BLOCK");});
 test("binary expiry mismatch remains a hard horizon veto",()=>{assert.equal(assessMarketOpportunityForHorizon({market:{...market,system:"BINARY_OPTIONS",binary:{payoutRatio:0.8,expirySeconds:60,settlementSourceVerified:true}},marketPolicy,horizon:{...horizon(60),system:"BINARY_OPTIONS",binaryExpirySeconds:300},horizonPolicy}).verdict,"WAIT");});
+
+import {assessContextualMarketOpportunity} from "../src/market/guarded-opportunity.ts";
+import type {AlignmentResult,TimeframeView} from "../src/market/multi-timeframe.ts";
+const v=(timeframe:any,bias:any)=>({timeframe,bias,regime:"TRENDING",structure:{}} as TimeframeView);
+const contextPolicy={minimumHigherTimeframes:2,minimumDirectionalAgreement:0.7,allowCountertrend:false,maximumHigherTimeframeDisagreement:0.25};
+test("contextual opportunity gate requires higher timeframe agreement before review",()=>{
+ const alignment={views:[v("M1","BULLISH"),v("H1","BULLISH"),v("H4","BULLISH"),v("D1","BULLISH")],alignment:"BULLISH",score:1,reasons:[]} as AlignmentResult;
+ const r=assessContextualMarketOpportunity({market,marketPolicy,horizon:horizon(60),horizonPolicy},alignment,"M1",contextPolicy);
+ assert.equal(r.verdict,"ELIGIBLE_FOR_REVIEW");assert.equal(r.contextReady,true);assert.equal(r.orderSubmitted,false);
+});
+test("contextual opportunity gate waits on countertrend and conflicted higher timeframe context",()=>{
+ const counter={views:[v("M1","BEARISH"),v("H1","BULLISH"),v("H4","BULLISH"),v("D1","BULLISH")],alignment:"MIXED",score:0.75,reasons:[]} as AlignmentResult;
+ const conflict={views:[v("M1","BULLISH"),v("H1","BULLISH"),v("H4","BEARISH"),v("D1","BULLISH")],alignment:"MIXED",score:0.66,reasons:[]} as AlignmentResult;
+ assert.equal(assessContextualMarketOpportunity({market,marketPolicy,horizon:horizon(60),horizonPolicy},counter,"M1",contextPolicy).verdict,"WAIT");
+ assert.equal(assessContextualMarketOpportunity({market,marketPolicy,horizon:horizon(60),horizonPolicy},conflict,"M1",{...contextPolicy,maximumHigherTimeframeDisagreement:0}).verdict,"WAIT");
+});
