@@ -1,13 +1,7 @@
 import { DEFAULT_LIMITS, type Decision, type DecisionInput, type DirectionEvidence } from "../contracts/trading.ts";
 import { validateSnapshot } from "../market/data-quality.ts";
 import { riskGuardian } from "../risk/risk-guardian.ts";
-
-function rewardRisk(evidence: DirectionEvidence): number | null {
-  const entry = evidence.side === "LONG" ? evidence.stopPrice : evidence.stopPrice;
-  const last = evidence.side === "LONG" ? evidence.targetPrice : evidence.targetPrice;
-  void entry; void last;
-  return null;
-}
+import { analyzeMarketThreats, threatDecision } from "../market/threat-analysis.ts";
 
 function ratio(e: DirectionEvidence, marketPrice: number): number | null {
   const risk = Math.abs(marketPrice - e.stopPrice);
@@ -20,6 +14,10 @@ export function decide(input: DecisionInput): Decision {
   const limits = input.limits ?? DEFAULT_LIMITS;
   const dataErrors = validateSnapshot(input.snapshot, input.now, limits);
   if (dataErrors.length) return { contractVersion: "1.0", verdict: "BLOCK", reasons: dataErrors, orderSubmitted: false };
+  const threats = analyzeMarketThreats(input.snapshot, input.now);
+  const threatStatus = threatDecision(threats);
+  if (threatStatus === "HALT") return { contractVersion: "1.0", verdict: "HALT", reasons: threats.map(t => t.message), orderSubmitted: false };
+  if (threatStatus === "WAIT") return { contractVersion: "1.0", verdict: "WAIT", reasons: threats.map(t => t.message), orderSubmitted: false };
   const riskErrors = riskGuardian(input.account, input.snapshot, limits);
   if (riskErrors.length) return { contractVersion: "1.0", verdict: "HALT", reasons: riskErrors, orderSubmitted: false };
 
@@ -39,5 +37,5 @@ export function decide(input: DecisionInput): Decision {
     (e.side === "LONG" ? e.stopPrice < marketPrice && e.targetPrice > marketPrice : e.stopPrice > marketPrice && e.targetPrice < marketPrice) &&
     rr !== null && rr >= limits.minRewardRisk;
   if (!valid) return { contractVersion: "1.0", verdict: "WAIT", reasons: ["Setup failed one or more entry-quality, direction, stop, target, or reward/risk checks"], orderSubmitted: false };
-  return { contractVersion: "1.0", verdict: e.side, reasons: [...e.rationale, "Risk and data gates passed; execution is not enabled in this build"], rewardRisk: rr!, orderSubmitted: false };
+  return { contractVersion: "1.0", verdict: e.side, reasons: [...e.rationale, ...(threatStatus === "CAUTION" ? threats.map(t => t.message) : []), "Risk and data gates passed; execution is not enabled in this build"], rewardRisk: rr!, orderSubmitted: false };
 }
