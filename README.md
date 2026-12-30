@@ -115,3 +115,10 @@ A post-trade safety monitor compares the strategy's predicted direction with the
 ### Pre-submission loss-prevention gate
 
 A fail-closed order safety gate now checks the global kill switch, strategy quarantine, broker reconciliation, market-data integrity, drawdown ceiling, freshness of the safety snapshot, approved order lifecycle state and explicit approval. Any unsafe or unavailable condition blocks the request. The gate deliberately returns blocked even when every check passes because broker execution remains disabled in this build. A future broker gateway must invoke it immediately before every submit/amend action with authoritative atomic state; persistent shared controls, concurrency protection, broker reconciliation and independent gateway verification are still required.
+
+
+### Specialist risk engines and shared suspension controls
+
+Forex, binary options, sports betting, crypto, shares/stocks, ETFs, indexes, precious metals, energy, agriculture, bonds, futures and options now have separate evidence requirements and system-specific risk checks. These specialist checks sit below shared account-level loss and drawdown limits. Missing/stale evidence fails closed; a local failure pauses the affected system, while account-level loss or unsafe global state triggers a global halt. Binary-option and betting checks include provider/jurisdiction verification, maximum-loss or stake caps, payout/odds integrity and market/event status.
+
+A versioned risk-control event contract supports global halts, per-system pauses, strategy quarantines and independently approved resume/clear operations. Specialist assessments can now record their disposition into this shared control state. The included in-memory adapter is test-only, not durable production storage. A production transactional database adapter, immutable audit, authenticated operator approval, notification delivery and mandatory broker-gateway enforcement remain to be implemented and verified. No trading or betting execution is enabled.
