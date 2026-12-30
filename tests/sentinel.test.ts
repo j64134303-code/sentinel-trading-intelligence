@@ -85,9 +85,9 @@ test("decision engine waits when market threat analysis detects a volatility sho
   assert.equal(result.orderSubmitted, false);
   assert.ok(result.reasons.some(reason => reason.toLowerCase().includes("extreme") || reason.toLowerCase().includes("volatility")));
 });
-test("decision engine halts when price sources materially diverge", () => {
+test("decision engine blocks when price sources materially diverge", () => {
   const divergent = { ...snapshot, sources: [snapshot.sources[0], { ...snapshot.sources[1], bid: 105, ask: 105.02 }] };
   const result = decide({ ...base, snapshot: divergent, long: goodLong });
-  assert.equal(result.verdict, "HALT");
+  assert.equal(result.verdict, "BLOCK");
   assert.equal(result.orderSubmitted, false);
 });
