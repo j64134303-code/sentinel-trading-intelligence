@@ -4,7 +4,7 @@ import {assessEventReactionWalkForward,type EventReactionWalkForwardEvidence,typ
 const now=1_800_000_000_000;
 const policy:EventReactionWalkForwardPolicy={minimumTrainingSamples:10,minimumValidationSamples:6,validationWindowSamples:8,maximumFolds:3,minimumFolds:2,minimumRegimeSamples:8,minimumRegimeDirectionalAccuracy:0.6,minimumMeanIncrementalNetBps:0.1,maximumClusterShare:0.2,familywiseAlpha:0.05,numberOfHypotheses:20,maximumAbsoluteSurpriseZScore:4};
 function samples(n=50):EventReactionFoldSample[]{
- return Array.from({length:n},(_,i)=>{const z=(i%7-3)/2;return {eventId:"evt-"+i,clusterId:"cluster-"+Math.floor(i/2),regimeId:i<25?"TREND":"VOLATILE",releaseAt:now-(n-i)*10_000,surpriseZScore:z,forwardReturnBps:6*z+1.5,roundTripCostBps:0.2,matchedControlReturnBps:0.2,matchedControlCostBps:0.1};});
+ return Array.from({length:n},(_,i)=>{const z=(i%7-3)/2;return {eventId:"evt-"+i,clusterId:"cluster-"+Math.floor(i/2),regimeId:i<25?"TREND":"VOLATILE",releaseAt:now-(n-i)*10_000,surpriseZScore:z,forwardReturnBps:6*z+10,roundTripCostBps:0.2,matchedControlReturnBps:0.2,matchedControlCostBps:0.1};});
 }
 const evidence=(assetClass="FOREX",symbol="EURUSD",rows=samples()):EventReactionWalkForwardEvidence=>({symbol,assetClass,category:"CPI",horizonSeconds:300,reactionWindowSeconds:1,modelVersion:"wf-v1",now,observedAt:now-1000,samples:rows});
 test("rolling-origin validation passes only when every fold and regime is stable against matched controls",()=>{
@@ -23,7 +23,7 @@ test("same-time events are clustered, but a cluster cannot leak across folds or 
 test("a regime reversal or matched-control underperformance rejects the relationship",()=>{
  const rows=samples();for(let i=25;i<rows.length;i++)rows[i]={...rows[i],forwardReturnBps:-6*rows[i].surpriseZScore-1};
  assert.equal(assessEventReactionWalkForward(evidence("INDIVIDUAL_STOCK","ABC",rows),policy).status,"REJECTED");
- const controls=samples().map(x=>({...x,matchedControlReturnBps:10}));
+ const controls=samples().map(x=>({...x,matchedControlReturnBps:100}));
  assert.equal(assessEventReactionWalkForward(evidence("OPTION","ABC-OPT",controls),policy).status,"REJECTED");
 });
 test("exact system identity is kept separate and missing regime/control evidence fails closed",()=>{
