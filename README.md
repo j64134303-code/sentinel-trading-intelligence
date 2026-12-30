@@ -164,3 +164,8 @@ Point-in-time event intelligence evaluates central-bank decisions, inflation, em
 ### Event reaction learning and validation
 
 Sentinel can evaluate historical market reactions to event surprises for an exact instrument, asset class, event category, holding horizon and post-release reaction window. A chronological training block fits an auditable baseline relationship; the later holdout remains untouched and reports out-of-sample directional agreement, Wilson interval, mean absolute error against a zero-reaction baseline, and net reaction after supplied costs. Insufficient evidence remains inconclusive; weak out-of-sample results are rejected. The optional guarded-opportunity research gate blocks identity mismatches and withholds review when reaction evidence is rejected or insufficient. Learned reactions never create trade instructions or authorise orders. Repeated nested walk-forward validation, regime stability, multiple-testing correction, event-confounder controls and real point-in-time provider data remain required before production research use.
+
+
+## Universal cross-system event validation
+
+Repeated rolling walk-forward event research now applies a common, system-aware validation contract across all supported trading systems. It keeps system/instrument/category/horizon identities separate; tests regime stability; limits event-cluster dominance; compares event predictions with both zero-reaction and matched non-event controls; enforces point-in-time chronology; and reports a conservative multiple-hypothesis confidence adjustment. This remains research-only: no trade signal, order authority, live feed or provider integration. See `docs/universal-event-validation.md`.
