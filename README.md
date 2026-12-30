@@ -35,3 +35,10 @@ Live market feeds, deeper equity valuation (DCF, cash-flow forecasting, accounti
 ### Market threat detection
 
 Sentinel now has a dedicated market-threat analysis layer for stale observations, insufficient baselines, abnormal price gaps, extreme candle ranges, volatility shocks, volume anomalies, rejection wicks, spread expansion, source divergence and elevated event risk. Critical threats halt decisioning; high threats force WAIT; caution-level signals are attached to otherwise valid decisions. The decision engine runs this layer before risk approval and never submits orders. This is a first defensive layer, not a substitute for licensed real-time feeds, exchange calendars, news/event verification or instrument-specific microstructure models.
+
+
+### Liquidity, timeframe integrity and instrument-aware sizing
+
+The structure layer now exposes equal-high/equal-low liquidity pools and possible sweep-and-reclaim events. A sweep is an observation, not an automatic entry signal. Multi-timeframe analysis rejects malformed, insufficient or optionally stale candle histories, and suppresses directional votes where EMA bias conflicts with confirmed swing structure.
+
+Instrument-aware sizing is available as a separate calculation that requires explicit quote-to-account currency conversion, tick value per quantity, margin per quantity, contract tick size and broker quantity rules. Stop distance is rounded up to whole ticks; risk and free-margin limits both cap size. If the broker minimum exceeds either limit, the safe result is zero quantity. The conversion and margin inputs must come from verified instrument/broker specifications; the engine does not guess them.
