@@ -9,7 +9,8 @@ test("stale snapshots, receive latency, crossed quotes and sequence gaps fail cl
  assert.equal(assessMicrostructure({...base,observedAt:now-5000},policy).status,"BLOCK");
  assert.equal(assessMicrostructure({...base,receivedAt:now-1000},policy).status,"BLOCK");
  assert.equal(assessMicrostructure({...base,bid:100.2},policy).status,"BLOCK");
- assert.equal(assessMicrostructure({...base,sequenceStart:14,sequenceEnd:15},policy).findings[0].code,"SEQUENCE_GAP");\n assert.equal(assessMicrostructure({...base,intendedOrderNotionalUsd:100000},policy).findings[0].code,"DEPTH_PARTICIPATION");
+ assert.equal(assessMicrostructure({...base,sequenceStart:14,sequenceEnd:15},policy).findings[0].code,"SEQUENCE_GAP");
+ assert.equal(assessMicrostructure({...base,intendedOrderNotionalUsd:100000},policy).findings[0].code,"DEPTH_PARTICIPATION");
 });
 test("unsorted, crossed, insufficient and quote-mismatched books fail closed",()=>{
  assert.equal(assessMicrostructure({...base,bids:[...base.bids!].reverse()},policy).status,"BLOCK");
