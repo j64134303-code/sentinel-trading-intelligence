@@ -79,7 +79,7 @@ export function assessEventReactionWalkForward(e:EventReactionWalkForwardEvidenc
   const testClusters=new Set(test.map(x=>x.clusterId));
   if(train.some(x=>testClusters.has(x.clusterId))){start+=p.validationWindowSamples;continue;}
   const model=fit(train);if(!model){findings.push("A rolling training window has no usable surprise variance");folds.failed++;folds.count++;start+=p.validationWindowSamples;continue;}
-  const directional=test.filter(x=>{const prediction=model.a+model.b*x.surpriseZScore;return prediction!==0&&Math.sign(prediction)===Math.sign(x.forwardReturnBps);}).length/test.length;
+  const directional=test.filter(x=>{const prediction=model.a+model.b*x.surpriseZScore;foldPredictions.set(x.eventId,prediction);return prediction!==0&&Math.sign(prediction)===Math.sign(x.forwardReturnBps);}).length/test.length;
   const incremental=mean(test.map(x=>(x.forwardReturnBps-x.roundTripCostBps)-(x.matchedControlReturnBps-x.matchedControlCostBps)));
   const pass=directional>=p.minimumRegimeDirectionalAccuracy&&incremental>=p.minimumMeanIncrementalNetBps;
   folds.count++;if(pass)folds.passed++;else{folds.failed++;findings.push("A later rolling fold failed direction or matched-control net-effect thresholds");}
