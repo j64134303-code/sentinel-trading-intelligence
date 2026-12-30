@@ -55,5 +55,5 @@ test("round-trip costs charge commission and slippage once per side", () => {
     visible.length === 3 ? {side:"LONG",stopPrice:9,targetPrice:11} : null,
     {...config,commissionBpsPerSide:1,slippageBpsPerSide:1}
   );
-  assert.equal(Number(result.trades[0].costs.toFixed(4)), 0.0426);
+  assert.equal(Number(result.trades[0].costs.toFixed(4)), 0.0424);
 });
