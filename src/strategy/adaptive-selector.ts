@@ -31,9 +31,11 @@ export function selectAdaptiveStrategy(system:TradingSystem,regime:MarketRegime,
  }
  const eligible:{id:string;version:string;score:number;reasons:string[]}[]=[];
  const seen=new Set<string>();
+ const identityCounts=new Map<string,number>();
+ for(const item of candidates){const k=item.id+"@"+item.version;identityCounts.set(k,(identityCounts.get(k)??0)+1);}
  for(const c of candidates){
   const why:string[]=[];const key=c.id+"@"+c.version;
-  if(!c.id?.trim()||!c.version?.trim()||seen.has(key)){why.push("Missing or duplicate strategy identity");}
+  if(!c.id?.trim()||!c.version?.trim()||seen.has(key)||(identityCounts.get(key)??0)>1){why.push("Missing or duplicate strategy identity");}
   seen.add(key);
   const vals=[c.outOfSampleTrades,c.outOfSampleExpectancyR,c.profitFactor,c.maxDrawdownPct,c.recentForwardExpectancyR,c.calibrationScore,c.estimatedNetEdgeBps,c.estimatedCostBps,c.currentSignalAgreement,c.correlationToActiveStrategies,c.lastValidatedAt];
   if(!vals.every(finite)||c.lastValidatedAt>p.now||p.now-c.lastValidatedAt>p.maxValidationAgeMs||c.outOfSampleTrades<0||c.profitFactor<0||c.maxDrawdownPct<0||c.calibrationScore<0||c.calibrationScore>1||c.currentSignalAgreement<0||c.currentSignalAgreement>1||Math.abs(c.correlationToActiveStrategies)>1||c.estimatedCostBps<0){why.push("Malformed, stale or out-of-range validation evidence");}
