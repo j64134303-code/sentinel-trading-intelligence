@@ -4,7 +4,7 @@ import {applyAcceptedBrokerEvent,type AccountingState} from "../src/execution/br
 import type {BrokerEvent} from "../src/execution/broker-event-stream.ts";
 const initial:AccountingState={
   brokerId:"broker",accountId:"account",lastSequence:0,
-  orders:{order:{clientOrderId:"client-1",brokerOrderId:"broker-1",instrument:"EURUSD",side:"BUY",requestedQuantity:2,filledQuantity:0,status:"ACKNOWLEDGED",currency:"USD"}},
+  orders:{"client-1":{clientOrderId:"client-1"},brokerOrderId:"broker-1",instrument:"EURUSD",side:"BUY",requestedQuantity:2,filledQuantity:0,status:"ACKNOWLEDGED",currency:"USD"}},
   fills:[],positions:[],cash:[],fees:[],realisedPnl:[],appliedEventIds:{},halted:false,haltReasons:[]
 };
 function event(overrides:Partial<BrokerEvent>={}):BrokerEvent {
