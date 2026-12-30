@@ -25,9 +25,9 @@ These are hypotheses to measure, not deterministic directional rules. The same s
 
 ## How the engine works
 
-1. Each macro observation has a factor name, current and prior standardised shock, observation timestamp and independent source-group provenance.
-2. Each instrument has factor exposures calibrated for a specific instrument and horizon. Exposure includes current and prior beta, sample count, calibration time, validation time and regime ID.
-3. Required factors must have fresh observations and validated exposures. Duplicate factors, stale inputs, insufficient independent source groups, under-sampled/stale calibration and extreme or inconsistent shocks fail closed.
+1. Each macro observation has a factor name, current and prior standardised shock, observation timestamp, explicit data-vintage identifier and independent source-group provenance.
+2. Each instrument has factor exposures bound to the exact symbol, asset class, holding horizon, model version and one joint calibration-group ID. Exposure includes current and prior beta, sample count, calibration time, validation time and regime ID. Betas from another symbol, horizon, model version or calibration group are rejected.
+3. Required factors must have fresh observations and validated exposures. Duplicate factors, stale inputs, insufficient independent source groups, under-sampled/stale calibration, extreme out-of-model shocks and inconsistent vintages fail closed. A rapid but still in-range macro repricing is a caution requiring review rather than automatically discarded as impossible.
 4. Contributions are computed as standardised factor shock multiplied by the calibrated instrument return sensitivity in basis points per one-sigma move. The aggregate is a conditional model estimate, not a forecast guarantee.
 5. Factor contributions that offset one another reduce confidence. A changed regime ID or material beta drift creates a caution and the guarded opportunity pipeline returns WAIT.
 6. Explicit stress scenarios reprice the instrument using supplied factor shocks and validated exposures. Missing factor exposure or out-of-policy scenario shock blocks the scenario assessment.
