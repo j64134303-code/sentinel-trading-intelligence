@@ -1,0 +1,43 @@
+import { DEFAULT_LIMITS, type Decision, type DecisionInput, type DirectionEvidence } from "../contracts/trading.ts";
+import { validateSnapshot } from "../market/data-quality.ts";
+import { riskGuardian } from "../risk/risk-guardian.ts";
+
+function rewardRisk(evidence: DirectionEvidence): number | null {
+  const entry = evidence.side === "LONG" ? evidence.stopPrice : evidence.stopPrice;
+  const last = evidence.side === "LONG" ? evidence.targetPrice : evidence.targetPrice;
+  void entry; void last;
+  return null;
+}
+
+function ratio(e: DirectionEvidence, marketPrice: number): number | null {
+  const risk = Math.abs(marketPrice - e.stopPrice);
+  const reward = Math.abs(e.targetPrice - marketPrice);
+  if (risk <= 0 || reward <= 0) return null;
+  return reward / risk;
+}
+
+export function decide(input: DecisionInput): Decision {
+  const limits = input.limits ?? DEFAULT_LIMITS;
+  const dataErrors = validateSnapshot(input.snapshot, input.now, limits);
+  if (dataErrors.length) return { contractVersion: "1.0", verdict: "BLOCK", reasons: dataErrors, orderSubmitted: false };
+  const riskErrors = riskGuardian(input.account, input.snapshot, limits);
+  if (riskErrors.length) return { contractVersion: "1.0", verdict: "HALT", reasons: riskErrors, orderSubmitted: false };
+
+  const marketPrice = input.snapshot.sources.reduce((sum, s) => sum + (s.bid + s.ask) / 2, 0) / input.snapshot.sources.length;
+  const candidates = [input.long, input.short].filter((e): e is DirectionEvidence => Boolean(e));
+  if (candidates.length === 0) return { contractVersion: "1.0", verdict: "WAIT", reasons: ["No validated directional setup"], orderSubmitted: false };
+  if (input.long && input.short) return { contractVersion: "1.0", verdict: "WAIT", reasons: ["Conflicting long and short setups require independent resolution"], orderSubmitted: false };
+
+  const e = candidates[0];
+  const rr = ratio(e, marketPrice);
+  const valid = e.trendConfirmed && e.structureConfirmed && e.momentumConfirmed &&
+    [e.trapRisk, e.falseBreakoutRisk, e.entryQualityRisk].every(v => Number.isFinite(v) && v >= 0 && v <= 1) &&
+    e.trapRisk <= limits.maxTrapRisk &&
+    e.falseBreakoutRisk <= limits.maxFalseBreakoutRisk &&
+    e.entryQualityRisk <= limits.maxEntryQualityRisk &&
+    Number.isFinite(e.stopPrice) && Number.isFinite(e.targetPrice) &&
+    (e.side === "LONG" ? e.stopPrice < marketPrice && e.targetPrice > marketPrice : e.stopPrice > marketPrice && e.targetPrice < marketPrice) &&
+    rr !== null && rr >= limits.minRewardRisk;
+  if (!valid) return { contractVersion: "1.0", verdict: "WAIT", reasons: ["Setup failed one or more entry-quality, direction, stop, target, or reward/risk checks"], orderSubmitted: false };
+  return { contractVersion: "1.0", verdict: e.side, reasons: [...e.rationale, "Risk and data gates passed; execution is not enabled in this build"], rewardRisk: rr!, orderSubmitted: false };
+}
