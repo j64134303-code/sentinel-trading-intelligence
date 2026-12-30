@@ -83,7 +83,7 @@ test("blocks sector, venue, currency and stress concentration",()=>{
  const r=assessPortfolioIntelligence({...base,policy:{...policy,maxSectorNotionalPct:50,maxVenueNotionalPct:50,maxCurrencyNetExposurePct:50,maxStressLossPct:.5}});
  assert.ok(r.reasons.some(x=>x.includes("Sector concentration")));
  assert.ok(r.reasons.some(x=>x.includes("Venue concentration")));
- assert.ok(r.reasons.some(x=>x.includes("Currency-factor")));
+ assert.ok(r.reasons.some(x=>x.includes("Currency net-factor")));
  assert.ok(r.reasons.some(x=>x.includes("Stress scenario")));
 });
 
