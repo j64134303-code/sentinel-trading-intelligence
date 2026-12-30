@@ -43,6 +43,6 @@ test("full guarded pipeline requires valid asset-specific evidence as well as ti
 });
 test("specialist evidence from another asset class cannot be reused for a market",()=>{
  const alignment={views:[v("M1","BULLISH"),v("H1","BULLISH"),v("H4","BULLISH"),v("D1","BULLISH")],alignment:"BULLISH",score:1,reasons:[]} as AlignmentResult;
- const result=assessSpecialistContextualOpportunity({market,marketPolicy,horizon:horizon(60),horizonPolicy},alignment,"M1",contextPolicy,specialistEnvelope,{...fxEvidence,assetClass:"PRECIOUS_METAL"} as SpecialistMarketEvidence,specialistPolicy);
+ const result=assessSpecialistContextualOpportunity({market,marketPolicy,horizon:horizon(60),horizonPolicy},alignment,"M1",contextPolicy,specialistEnvelope,{assetClass:"PRECIOUS_METAL",realYieldChangeBps:-2,usdStrengthScore:40,centralBankDemandKnown:true,spotFuturesBasisBps:2,sessionLiquidityScore:85},specialistPolicy);
  assert.equal(result.verdict,"BLOCK");assert.equal(result.specialistReady,false);
 });
