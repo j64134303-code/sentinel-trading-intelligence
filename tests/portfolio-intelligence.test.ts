@@ -11,6 +11,8 @@ const policy = {
   maxVenueNotionalPct: 200,
   maxCurrencyNetExposurePct: 200,
   maxCurrencyGrossExposurePct: 250,
+  maxFactorNetExposurePct: 200,
+  maxFactorGrossExposurePct: 300,
   maxCorrelatedPairRiskPct: 1,
   correlationThreshold: 0.7,
   maxStressLossPct: 2,
@@ -23,8 +25,8 @@ const policy = {
   requireCompleteCorrelationMatrix: true
 };
 const positions: PortfolioLeg[] = [
-  {positionId:"p1",symbol:"EURUSD",assetClass:"FOREX",side:"LONG",notionalAccount:10_000,riskAmountAccount:40,currencyExposureAccount:{EUR:10_000,USD:-10_000},sector:"FX",venue:"broker-a",liquidityDaysToExit:.1,stressLossesAccount:{RATE_SHOCK:80,GAP:50}},
-  {positionId:"p2",symbol:"GBPUSD",assetClass:"FOREX",side:"LONG",notionalAccount:8_000,riskAmountAccount:35,currencyExposureAccount:{GBP:8_000,USD:-8_000},sector:"FX",venue:"broker-a",liquidityDaysToExit:.2,stressLossesAccount:{RATE_SHOCK:70,GAP:60}}
+  {positionId:"p1",symbol:"EURUSD",assetClass:"FOREX",side:"LONG",notionalAccount:10_000,riskAmountAccount:40,currencyExposureAccount:{EUR:10_000,USD:-10_000},factorExposureAccount:{USD_RATE_BETA:5_000,EQUITY_BETA:2_000},sector:"FX",venue:"broker-a",liquidityDaysToExit:.1,stressLossesAccount:{RATE_SHOCK:80,GAP:50}},
+  {positionId:"p2",symbol:"GBPUSD",assetClass:"FOREX",side:"LONG",notionalAccount:8_000,riskAmountAccount:35,currencyExposureAccount:{GBP:8_000,USD:-8_000},factorExposureAccount:{USD_RATE_BETA:5_000,EQUITY_BETA:3_000},sector:"FX",venue:"broker-a",liquidityDaysToExit:.2,stressLossesAccount:{RATE_SHOCK:70,GAP:60}}
 ];
 const base: PortfolioIntelligenceInput = {
   equityAccount:10_000,portfolioDrawdownPct:2,asOf:1_800_000_000_000,positions,
@@ -39,6 +41,7 @@ test("aggregates cross-position, asset-class, currency, venue and stress exposur
  assert.equal(r.metrics.grossNotionalPct,180);
  assert.equal(r.metrics.currencyNetExposurePct.USD,-180);
  assert.equal(r.metrics.currencyGrossExposurePct.USD,180);
+ assert.equal(r.metrics.factorGrossExposurePct.USD_RATE_BETA,100);
  assert.equal(r.metrics.stressLossPct.RATE_SHOCK,1.5);
  assert.equal(r.isTradeInstruction,false);
 });
@@ -76,6 +79,7 @@ test("stale, future-dated, under-sampled and duplicate correlation evidence is r
 test("rejects duplicate IDs, malformed exposure and negative stress loss",()=>{
  assert.equal(assessPortfolioIntelligence({...base,positions:[positions[0],{...positions[1],positionId:"p1"}]}).status,"BLOCK");
  assert.equal(assessPortfolioIntelligence({...base,positions:[{...positions[0],currencyExposureAccount:{USDX:1}}]}).status,"BLOCK");
+ assert.equal(assessPortfolioIntelligence({...base,positions:[{...positions[0],factorExposureAccount:{}}]}).status,"BLOCK");
  assert.equal(assessPortfolioIntelligence({...base,positions:[{...positions[0],stressLossesAccount:{CRASH:-1}}]}).status,"BLOCK");
 });
 
@@ -97,8 +101,9 @@ test("blocks illiquid positions and invalid risk policy",()=>{
 test("drawdown, gross currency exposure and excessive input counts block",()=>{
  const drawdown=assessPortfolioIntelligence({...base,portfolioDrawdownPct:15});
  assert.ok(drawdown.reasons.some(x=>x.includes("drawdown")));
- const gross=assessPortfolioIntelligence({...base,policy:{...policy,maxCurrencyGrossExposurePct:100}});
+ const gross=assessPortfolioIntelligence({...base,policy:{...policy,maxCurrencyGrossExposurePct:100,maxFactorGrossExposurePct:50}});
  assert.ok(gross.reasons.some(x=>x.includes("Currency gross-factor")));
+ assert.ok(gross.reasons.some(x=>x.includes("Macro-factor gross")));
  const tooMany=assessPortfolioIntelligence({...base,positions:Array.from({length:51},(_,i)=>({...positions[0],positionId:"id-"+i,symbol:"S"+i}))});
  assert.equal(tooMany.status,"BLOCK");
 });
