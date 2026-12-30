@@ -58,7 +58,8 @@ test("cancelled order cannot later fill and position adjustments fail closed",()
 });
 test("position reduction realises linear same-currency PnL",()=>{
  const first=applyAcceptedBrokerEvent(initial,event());
- const second=applyAcceptedBrokerEvent(first.state,event({eventId:"event-2",sequence:2,type:"FILL",side:undefined,quantity:0.5,price:1.2}));
+ const sellState:AccountingState={...first.state,orders:{"client-1":{...first.state.orders["client-1"]!,side:"SELL",brokerOrderId:"broker-1",requestedQuantity:0.5,filledQuantity:0,status:"ACKNOWLEDGED"}}};
+ const second=applyAcceptedBrokerEvent(sellState,event({eventId:"event-2",sequence:2,type:"FILL",quantity:0.5,price:1.2}));
  assert.equal(second.accepted,true);assert.equal(second.state.positions[0]?.quantity,0.5);
  assert.ok(Math.abs((second.state.positions[0]?.realisedPnl??0)-0.05)<1e-10);
 });
