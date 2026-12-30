@@ -54,7 +54,10 @@ function validRegistration(r:FeedProviderRegistration):boolean{
 export class AuthenticatedMarketFeedIntake {
  private readonly registrations=new Map<string,FeedProviderRegistration>();
  private readonly runtime=new Map<string,ProviderRuntime>();
- constructor(private readonly authenticator:FeedAuthenticator,private readonly policy:FeedIntakePolicy=DEFAULT_FEED_INTAKE_POLICY,registrations:FeedProviderRegistration[]=[]){
+ private readonly authenticator:FeedAuthenticator;
+ private readonly policy:FeedIntakePolicy;
+ constructor(authenticator:FeedAuthenticator,policy:FeedIntakePolicy=DEFAULT_FEED_INTAKE_POLICY,registrations:FeedProviderRegistration[]=[]){
+  this.authenticator=authenticator;this.policy=policy;
   if(!Number.isFinite(policy.maxClockSkewMs)||policy.maxClockSkewMs<0||!Number.isFinite(policy.maxReceiveLatencyMs)||policy.maxReceiveLatencyMs<=0||
    !Number.isInteger(policy.maxMessagesPerMinute)||policy.maxMessagesPerMinute<1||!Number.isInteger(policy.maxConsecutiveAuthFailures)||policy.maxConsecutiveAuthFailures<1)throw new Error("Invalid feed intake policy");
   for(const registration of registrations){if(!validRegistration(registration)||this.registrations.has(registration.providerId))throw new Error("Invalid or duplicate feed provider registration");this.registrations.set(registration.providerId,{...registration,allowedSymbols:registration.allowedSymbols.map(x=>x.trim().toUpperCase())});this.runtime.set(registration.providerId,{minuteStart:0,minuteCount:0,lastSequenceBySymbol:new Map(),authFailures:0,halted:false});}
