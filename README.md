@@ -75,3 +75,17 @@ A deterministic circuit breaker now supports CLOSED/OPEN/HALF_OPEN states, bound
 ### Reconciled KES cash ledger
 
 An append-only ledger projection separates pending deposits, settled cash, reserved withdrawals, available cash, broker-reported cash and any broker-versus-ledger discrepancy. Deposits remain pending until an externally reconciled settlement event is appended. Withdrawals reserve available settled cash before payout; confirmed settlement consumes the reservation, while a failed payout releases it. Identical idempotent replays are harmless and conflicting replays, duplicate movements, out-of-order settlement, amount mismatches and overspending fail closed. This is a deterministic ledger core, not a production database, regulated client-money account or connected broker balance feed; durable storage, access control, signed evidence, concurrency/transaction guarantees and operational reconciliation remain required.
+
+
+
+### Specialist market intelligence
+
+Asset-class profiles keep Forex, crypto, Bitcoin, metals, energy, agriculture, individual equities, ETFs, indices, bonds, futures and options distinct. Each profile declares its own required evidence, costs and special risk controls. Bitcoin remains inside the crypto engine but adds explicit issuance/halving, network/miner, perpetual-basis and cross-venue liquidity requirements. Specialist forecasts cannot be assessed until the asset-specific evidence and costs are present. This is a gate around forecast outputs, not a source of trained forecasts or live data.
+
+### Central portfolio intelligence
+
+The central portfolio guard aggregates stop risk, gross notional, single-symbol concentration, asset-class, sector and venue concentration, net and gross currency factors, timestamped correlation clusters, adverse scenario losses, liquidity exit horizon and portfolio drawdown. Multiple legs in the same symbol are combined before concentration checks. Gross currency exposure is checked separately from net exposure so offsetting positions cannot hide a large underlying footprint. Stress losses are added conservatively without assuming diversification benefits.
+
+The portfolio-aware decision entry point requires the portfolio valuation timestamp to match the decision timestamp. Missing required correlation pairs, stale/future/under-sampled correlations, duplicate or unrelated correlation records, malformed exposure evidence, excessive input sizes and invalid policy fail closed. Strategies cannot override the central veto.
+
+This layer consumes correlation and stress estimates; it does not calculate correlations or reprice instruments itself. Production requires synchronised point-in-time return histories, robust factor and tail-dependence models, instrument-specific scenario repricers, authenticated broker positions/equity, verified currency conversion, immutable audit, transactional state and independent security review. A CLEAR assessment is not a trade instruction or proof of safety.
