@@ -1,15 +1,15 @@
 export type ExecutionStyle="PASSIVE_LIMIT"|"AGGRESSIVE_LIMIT"|"MARKETABLE_LIMIT"|"MARKET"|"NO_ORDER";
 export interface ExecutionEvidence {
- side:"BUY"|"SELL"; bid:number; ask:number; mid:number; observedAt:number; now:number;
+ side:"BUY"|"SELL"; intent:"OPEN"|"REDUCE_ONLY"; bid:number; ask:number; mid:number; observedAt:number; now:number;
  spreadBps:number; topOfBookDepthNotional:number; orderNotional:number;
  estimatedSlippageBps:number; maxSlippageBps:number; urgency:"LOW"|"NORMAL"|"HIGH";
  venueSupportsLimit:boolean; venueSupportsIOC:boolean; marketIsOpen:boolean;
  priceTick:number; quantityStep:number; quantity:number;
 }
 export interface ExecutionPolicy {maxAgeMs:number;maxSpreadBps:number;minDepthCoverage:number;maxSlippageBps:number;passiveSpreadThresholdBps:number;}
-export interface ExecutionPlan {style:ExecutionStyle;limitPrice:number|null;timeInForce:"GTC"|"IOC"|"FOK"|"NONE";reduceOnlyRequired:boolean;reasons:string[];allowedToSubmit:false;}
+export interface ExecutionPlan {style:ExecutionStyle;limitPrice:number|null;timeInForce:"GTC"|"IOC"|"FOK"|"NONE";reduceOnly:boolean;reasons:string[];allowedToSubmit:false;}
 export function planExecution(e:ExecutionEvidence,p:ExecutionPolicy):ExecutionPlan{
- const reasons:string[]=[];const out=(style:ExecutionStyle,price:number|null=null,tif:ExecutionPlan["timeInForce"]="NONE"):ExecutionPlan=>({style,limitPrice:price,timeInForce:tif,reduceOnlyRequired:true,reasons,allowedToSubmit:false});
+ const reasons:string[]=[];const out=(style:ExecutionStyle,price:number|null=null,tif:ExecutionPlan["timeInForce"]="NONE"):ExecutionPlan=>({style,limitPrice:price,timeInForce:tif,reduceOnly:e.intent==="REDUCE_ONLY",reasons,allowedToSubmit:false});
  const nums=[e.bid,e.ask,e.mid,e.observedAt,e.now,e.spreadBps,e.topOfBookDepthNotional,e.orderNotional,e.estimatedSlippageBps,e.maxSlippageBps,e.priceTick,e.quantityStep,e.quantity,p.maxAgeMs,p.maxSpreadBps,p.minDepthCoverage,p.maxSlippageBps,p.passiveSpreadThresholdBps];
  if(!nums.every(Number.isFinite)||e.bid<=0||e.ask<e.bid||e.mid<=0||e.observedAt>e.now||e.now-e.observedAt>p.maxAgeMs||e.spreadBps<0||e.topOfBookDepthNotional<0||e.orderNotional<=0||e.estimatedSlippageBps<0||e.maxSlippageBps<0||e.priceTick<=0||e.quantityStep<=0||e.quantity<=0||p.maxAgeMs<=0||p.minDepthCoverage<=0||p.maxSlippageBps<0){reasons.push("Execution evidence or policy invalid/stale");return out("NO_ORDER");}
  if(!e.marketIsOpen){reasons.push("Venue is closed");return out("NO_ORDER");}
