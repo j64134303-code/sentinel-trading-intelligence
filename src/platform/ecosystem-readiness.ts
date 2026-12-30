@@ -78,6 +78,7 @@ export const SENTINEL_ECOSYSTEM: Capability[] = [
   { id:"risk-guardian",domain:"PORTFOLIO_AND_RISK",description:"Independent deterministic risk veto",status:"TESTED",criticalForLive:true,evidenceRefs:["tests/sentinel.test.ts"] },
   { id:"portfolio-exposure",domain:"PORTFOLIO_AND_RISK",description:"Aggregate and correlated exposure validation",status:"TESTED",criticalForLive:true,evidenceRefs:["tests/advanced-tools.test.ts"] },
   { id:"broker-connectors",domain:"EXECUTION_AND_BROKERS",description:"Broker-specific market data, order submission and reconciliation adapters",status:"NOT_STARTED",criticalForLive:true,evidenceRefs:[] },
+  { id:"regulated-payment-rails",domain:"EXECUTION_AND_BROKERS",description:"KES M-Pesa and bank deposit/withdrawal intents with authenticated confirmation and external settlement reconciliation; no custody or direct payout enabled",status:"IN_PROGRESS",criticalForLive:true,evidenceRefs:["src/payments/money-movements.ts","tests/payments.test.ts"] },
   { id:"trade-monitoring",domain:"MONITORING_AND_RECOVERY",description:"Live position monitoring, failover, recovery and emergency halt",status:"NOT_STARTED",criticalForLive:true,evidenceRefs:[] },
   { id:"credential-security",domain:"SECURITY_AND_AUDIT",description:"Secret isolation, encryption, least privilege and rotation",status:"NOT_STARTED",criticalForLive:true,evidenceRefs:[] },
   { id:"audit-trail",domain:"SECURITY_AND_AUDIT",description:"Tamper-evident decision, approval, order and operator audit history",status:"NOT_STARTED",criticalForLive:true,evidenceRefs:[] },
