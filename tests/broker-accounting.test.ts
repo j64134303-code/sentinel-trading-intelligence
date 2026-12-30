@@ -5,7 +5,7 @@ import type {BrokerEvent} from "../src/execution/broker-event-stream.ts";
 const initial:AccountingState={
   brokerId:"broker",accountId:"account",lastSequence:0,
   orders:{order:{clientOrderId:"client-1",brokerOrderId:"broker-1",instrument:"EURUSD",side:"BUY",requestedQuantity:2,filledQuantity:0,status:"ACKNOWLEDGED",currency:"USD"}},
-  fills:[],positions:[],cash:[],fees:[],appliedEventIds:{},halted:false,haltReasons:[]
+  fills:[],positions:[],cash:[],fees:[],realisedPnl:[],appliedEventIds:{},halted:false,haltReasons:[]
 };
 function event(overrides:Partial<BrokerEvent>={}):BrokerEvent {
   return {brokerId:"broker",accountId:"account",eventId:"event-1",sequence:1,type:"PARTIAL_FILL",occurredAt:100,receivedAt:101,clientOrderId:"client-1",brokerOrderId:"broker-1",instrument:"EURUSD",quantity:1,price:1.1,currency:"USD",authenticationVerified:true,provenanceId:"verified",...overrides};
@@ -61,5 +61,5 @@ test("position reduction realises linear same-currency PnL",()=>{
  const sellState:AccountingState={...first.state,orders:{"client-1":{...first.state.orders["client-1"]!,side:"SELL",brokerOrderId:"broker-1",requestedQuantity:0.5,filledQuantity:0,status:"ACKNOWLEDGED"}}};
  const second=applyAcceptedBrokerEvent(sellState,event({eventId:"event-2",sequence:2,type:"FILL",quantity:0.5,price:1.2}));
  assert.equal(second.accepted,true);assert.equal(second.state.positions[0]?.quantity,0.5);
- assert.ok(Math.abs((second.state.positions[0]?.realisedPnl??0)-0.05)<1e-10);
+ assert.ok(Math.abs((second.state.realisedPnl[0]?.amount??0)-0.05)<1e-10);
 });
