@@ -146,3 +146,7 @@ Sentinel now separates analysis candle timeframe from intended holding duration/
 ### Competitive benchmarking and weakness prevention
 
 A cross-ecosystem benchmark now compares Forex expert-advisor platforms, cross-asset quantitative engines, crypto connector frameworks, exchange APIs, equity/crypto paper-trading APIs, options risk references, binary-option risks and sports-betting automation. It records what Sentinel should learn, where assumptions commonly fail, and the evidence required to verify safeguards. See [the competitive benchmark and weakness register](docs/competitive-benchmark-and-weakness-register.md). This is an engineering comparison, not proof Sentinel outperforms any competitor; independent matched net-of-cost testing is required.
+
+### Venue-aware microstructure intelligence
+
+A venue-model-aware microstructure layer now distinguishes central limit order books, OTC quote streams, dealer markets and auctions. It validates feed timing, book sequencing, depth, spread, trade flow and reference divergence, and is integrated into guarded opportunity review. It never invents a global Forex order book or treats cancellation-heavy flow as proof of manipulation. See [microstructure intelligence](docs/microstructure-intelligence.md). Live venue adapters and order submission remain disabled.
