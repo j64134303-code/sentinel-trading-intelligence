@@ -9,12 +9,12 @@ const policy = {
   maxAssetClassNotionalPct: 200,
   maxSectorNotionalPct: 150,
   maxVenueNotionalPct: 200,
-  maxCurrencyNetExposurePct: 100,
+  maxCurrencyNetExposurePct: 100,\n  maxCurrencyGrossExposurePct: 250,
   maxCorrelatedPairRiskPct: 1,
   correlationThreshold: 0.7,
   maxStressLossPct: 2,
   maxLiquidityDaysToExit: 3,
-  maxCorrelationAgeMs: 86_400_000,
+  maxCorrelationAgeMs: 86_400_000,\n  maxPortfolioDrawdownPct: 15,\n  maxPositions: 50,\n  maxCorrelationRecords: 1_225,
   minCorrelationSamples: 100,
   requireCompleteCorrelationMatrix: true
 };
@@ -23,7 +23,7 @@ const positions: PortfolioLeg[] = [
   {positionId:"p2",symbol:"GBPUSD",assetClass:"FOREX",side:"LONG",notionalAccount:8_000,riskAmountAccount:35,currencyExposureAccount:{GBP:8_000,USD:-8_000},sector:"FX",venue:"broker-a",liquidityDaysToExit:.2,stressLossesAccount:{RATE_SHOCK:70,GAP:60}}
 ];
 const base: PortfolioIntelligenceInput = {
-  equityAccount:10_000,asOf:1_800_000_000_000,positions,
+  equityAccount:10_000,portfolioDrawdownPct:2,asOf:1_800_000_000_000,positions,
   correlations:[{symbolA:"EURUSD",symbolB:"GBPUSD",correlation:.4,observedAt:1_800_000_000_000,sampleCount:500}],
   policy
 };
@@ -33,7 +33,7 @@ test("aggregates cross-position, asset-class, currency, venue and stress exposur
  assert.equal(r.status,"CLEAR");
  assert.equal(r.metrics.totalStopRiskPct,.75);
  assert.equal(r.metrics.grossNotionalPct,180);
- assert.equal(r.metrics.currencyNetExposurePct.USD,-180);
+ assert.equal(r.metrics.currencyNetExposurePct.USD,-180);\n assert.equal(r.metrics.currencyGrossExposurePct.USD,180);
  assert.equal(r.metrics.stressLossPct.RATE_SHOCK,1.5);
  assert.equal(r.isTradeInstruction,false);
 });
@@ -89,7 +89,7 @@ test("blocks illiquid positions and invalid risk policy",()=>{
  assert.equal(invalid.status,"BLOCK");
 });
 
-test("empty portfolio is clear only with valid account and policy",()=>{
+test("drawdown, gross currency exposure and excessive input counts block",()=>{\n const drawdown=assessPortfolioIntelligence({...base,portfolioDrawdownPct:15});\n assert.ok(drawdown.reasons.some(x=>x.includes("drawdown")));\n const gross=assessPortfolioIntelligence({...base,policy:{...policy,maxCurrencyGrossExposurePct:100}});\n assert.ok(gross.reasons.some(x=>x.includes("Currency gross-factor")));\n const tooMany=assessPortfolioIntelligence({...base,positions:Array.from({length:51},(_,i)=>({...positions[0],positionId:"id-"+i,symbol:"S"+i}))});\n assert.equal(tooMany.status,"BLOCK");\n});\n\ntest("empty portfolio is clear only with valid account and policy",()=>{
  const r=assessPortfolioIntelligence({...base,positions:[],correlations:[]});
  assert.equal(r.status,"CLEAR");
  assert.equal(r.metrics.grossNotionalPct,0);
