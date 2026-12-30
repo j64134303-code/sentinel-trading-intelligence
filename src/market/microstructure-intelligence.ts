@@ -22,7 +22,8 @@ export interface MicrostructureSnapshot {
   trades?:MarketTrade[];
   events?:BookEvent[];
   referenceMid?:number;
-  intendedOrderNotionalUsd?:number;\n  quoteCurrencyToUsdRate?:number;
+  intendedOrderNotionalUsd?:number;
+  quoteCurrencyToUsdRate?:number;
 }
 export interface MicrostructurePolicy {
   maxAgeMs:number;
@@ -83,15 +84,19 @@ export function assessMicrostructure(s:MicrostructureSnapshot,p:MicrostructurePo
   const bids=s.bids!,asks=s.asks!;
   if(bids[0].price>=asks[0].price)return blocked(s.model,[{severity:"BLOCK",code:"BOOK_CROSSED",message:"Best bid is locked or crossed against best ask"}],true);
   if(bids[0].price!==s.bid||asks[0].price!==s.ask)return blocked(s.model,[{severity:"BLOCK",code:"QUOTE_BOOK_MISMATCH",message:"Top quote does not match the order-book best prices"}],true);
-  if(s.sequenceStart===undefined||s.sequenceEnd===undefined||s.previousSequenceEnd===undefined)return blocked(s.model,[{severity:"BLOCK",code:"SEQUENCE_MISSING",message:"A sequenced order-book feed requires a complete sequence range and previous sequence"}],true);\n  if(s.sequenceStart!==undefined||s.sequenceEnd!==undefined||s.previousSequenceEnd!==undefined){
+  if(s.sequenceStart===undefined||s.sequenceEnd===undefined||s.previousSequenceEnd===undefined)return blocked(s.model,[{severity:"BLOCK",code:"SEQUENCE_MISSING",message:"A sequenced order-book feed requires a complete sequence range and previous sequence"}],true);
+  if(s.sequenceStart!==undefined||s.sequenceEnd!==undefined||s.previousSequenceEnd!==undefined){
    if(!finite(s.sequenceStart??NaN)||!finite(s.sequenceEnd??NaN)||!Number.isInteger(s.sequenceStart)||!Number.isInteger(s.sequenceEnd)||s.sequenceStart!>s.sequenceEnd!)return blocked(s.model,[{severity:"BLOCK",code:"SEQUENCE_INVALID",message:"Order-book sequence range is invalid"}],true);
    if(s.previousSequenceEnd!==undefined&&s.sequenceStart!==s.previousSequenceEnd+1)return blocked(s.model,[{severity:"BLOCK",code:"SEQUENCE_GAP",message:"Order-book update sequence is discontinuous; a fresh snapshot is required"}],true);
   }
   const depth=(levels:BookLevel[])=>levels.slice(0,p.levelsToMeasure).reduce((sum,x)=>sum+x.price*x.size,0);
-  if(!finite(s.quoteCurrencyToUsdRate??NaN)||(s.quoteCurrencyToUsdRate??0)<=0)return blocked(s.model,[{severity:"BLOCK",code:"DEPTH_FX_CONVERSION_MISSING",message:"Verified quote-currency-to-USD conversion is required to compare depth across instruments"}],true);\n  const bidDepth=depth(bids),askDepth=depth(asks);topDepthUsd=(bidDepth+askDepth)*s.quoteCurrencyToUsdRate!;
+  if(!finite(s.quoteCurrencyToUsdRate??NaN)||(s.quoteCurrencyToUsdRate??0)<=0)return blocked(s.model,[{severity:"BLOCK",code:"DEPTH_FX_CONVERSION_MISSING",message:"Verified quote-currency-to-USD conversion is required to compare depth across instruments"}],true);
+  const bidDepth=depth(bids),askDepth=depth(asks);topDepthUsd=(bidDepth+askDepth)*s.quoteCurrencyToUsdRate!;
   if(!finite(topDepthUsd)||topDepthUsd<p.minimumDepthUsd)return blocked(s.model,[{severity:"BLOCK",code:"INSUFFICIENT_DEPTH",message:"Visible order-book depth is below policy"}],true);
-  if(s.intendedOrderNotionalUsd!==undefined){if(!finite(s.intendedOrderNotionalUsd)||s.intendedOrderNotionalUsd<=0)return blocked(s.model,[{severity:"BLOCK",code:"ORDER_NOTIONAL_INVALID",message:"Intended order notional must be positive and finite"}],true);depthParticipationPct=s.intendedOrderNotionalUsd/topDepthUsd*100;if(depthParticipationPct>p.maxDepthParticipationPct)return blocked(s.model,[{severity:"BLOCK",code:"DEPTH_PARTICIPATION",message:"Intended order size exceeds the permitted share of visible depth"}],true);}else findings.push({severity:"CAUTION",code:"ORDER_SIZE_NOT_PROVIDED",message:"Depth is measured, but order-size participation cannot be assessed without intended order notional"});\n  depthImbalance=(bidDepth-askDepth)/(bidDepth+askDepth);
-  const bidSize=bids.slice(0,p.levelsToMeasure).reduce((sum,x)=>sum+x.size,0),askSize=asks.slice(0,p.levelsToMeasure).reduce((sum,x)=>sum+x.size,0);\n  microprice=(s.ask*bidSize+s.bid*askSize)/(bidSize+askSize);
+  if(s.intendedOrderNotionalUsd!==undefined){if(!finite(s.intendedOrderNotionalUsd)||s.intendedOrderNotionalUsd<=0)return blocked(s.model,[{severity:"BLOCK",code:"ORDER_NOTIONAL_INVALID",message:"Intended order notional must be positive and finite"}],true);depthParticipationPct=s.intendedOrderNotionalUsd/topDepthUsd*100;if(depthParticipationPct>p.maxDepthParticipationPct)return blocked(s.model,[{severity:"BLOCK",code:"DEPTH_PARTICIPATION",message:"Intended order size exceeds the permitted share of visible depth"}],true);}else findings.push({severity:"CAUTION",code:"ORDER_SIZE_NOT_PROVIDED",message:"Depth is measured, but order-size participation cannot be assessed without intended order notional"});
+  depthImbalance=(bidDepth-askDepth)/(bidDepth+askDepth);
+  const bidSize=bids.slice(0,p.levelsToMeasure).reduce((sum,x)=>sum+x.size,0),askSize=asks.slice(0,p.levelsToMeasure).reduce((sum,x)=>sum+x.size,0);
+  microprice=(s.ask*bidSize+s.bid*askSize)/(bidSize+askSize);
   centralizedBookAvailable=true;
  } else if(s.bids!==undefined||s.asks!==undefined){
   return blocked(s.model,[{severity:"BLOCK",code:"MODEL_BOOK_MISMATCH",message:"OTC quote-stream and dealer models must not pretend to expose a consolidated central order book"}]);
