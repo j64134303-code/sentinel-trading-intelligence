@@ -49,8 +49,7 @@ export function calculateInstrumentPositionSize(input: InstrumentSizingInput): I
   const riskBudgetAccount = input.equity * input.riskPct / 100;
   const riskLimited = Math.floor((riskBudgetAccount / totalRiskPerQuantity) / spec.quantityStep) * spec.quantityStep;
   const marginLimited = Math.floor((input.freeMargin / input.marginPerQuantityAccount) / spec.quantityStep) * spec.quantityStep;
-  const maxQuantity = spec.fractionalQuantityAllowed ? spec.maxLeverage * Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER;
-  const quantity = Math.min(riskLimited, marginLimited, maxQuantity);
+  const quantity = Math.min(riskLimited, marginLimited);
   if (!Number.isFinite(quantity) || quantity < spec.minQuantity) {
     return {
       quantity: 0, riskBudgetAccount, estimatedStopLossAccount: 0,
