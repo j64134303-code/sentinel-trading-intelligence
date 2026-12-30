@@ -4,6 +4,9 @@ A broker-neutral, safety-first trading intelligence foundation. This repository 
 
 ## Current scope
 - Versioned TypeScript trading contracts.
+- Multi-asset instrument specifications for Forex, metals, energy, agriculture, stocks, ETFs, indices, crypto, bonds, futures and options.
+- Equity fundamentals data validation with source and freshness checks.
+- Instrument-specific contract, tick, quantity, leverage, exchange and short-selling constraints.
 - Market candle and quote integrity checks.
 - Basic EMA, ATR and RSI calculations.
 - Conservative risk guardian and decision screening.
@@ -23,4 +26,4 @@ npm run verify
 GitHub Actions runs the same verification on pushes and pull requests.
 
 ## Not yet implemented
-Live market feeds, multi-timeframe independent analysis, news/calendar ingestion, backtesting, walk-forward validation, broker demo adapter, position monitoring, and operator chat interface. These must be built and tested before any execution capability is considered.
+Live market feeds, production-grade equity/fundamental valuation, corporate actions, multi-timeframe independent analysis, news/calendar ingestion, realistic broker-specific fills, broker demo adapter, position monitoring, and operator chat interface. These must be built and tested before any execution capability is considered.
