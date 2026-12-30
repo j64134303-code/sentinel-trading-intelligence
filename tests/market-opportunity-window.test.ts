@@ -14,11 +14,11 @@ test("execution planner prefers bounded passive limits and never authorises subm
 test("execution planner refuses stale, illiquid, wide-spread or unbounded execution",()=>{assert.equal(planExecution({...ex,observedAt:now-31000},ep).style,"NO_ORDER");assert.equal(planExecution({...ex,topOfBookDepthNotional:100},ep).style,"NO_ORDER");assert.equal(planExecution({...ex,venueSupportsLimit:false},ep).style,"NO_ORDER");});
 
 test("execution rejects inconsistent quotes, invalid lot steps and excessive depth participation",()=>{
- assert.equal(planExecution({...ex,spreadBps:20},ep).style,"NO_ORDER");
+ assert.equal(planExecution({...ex,bid:99.95,ask:100.05,mid:100,spreadBps:10},ep).style,"NO_ORDER");
  assert.equal(planExecution({...ex,quantity:10.0004},ep).style,"NO_ORDER");
  assert.equal(planExecution({...ex,orderNotional:2000},ep).style,"NO_ORDER");
 });
 test("buy limits round down to avoid exceeding the submitted price cap",()=>{
- const r=planExecution({...ex,urgency:"HIGH",ask:100.015,mid:100.005,spreadBps:3},ep);
- assert.ok(r.limitPrice===null||r.limitPrice<=100.015);
+ const r=planExecution({...ex,urgency:"HIGH",ask:100.015,mid:100.0025,spreadBps:2.5},ep);
+ assert.equal(r.style,"MARKETABLE_LIMIT");assert.equal(r.limitPrice,100.01);
 });
