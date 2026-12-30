@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assessForecastEnsemble, type ModelForecast } from "../src/forecast/ensemble.ts";
+import { assessForecastEnsemble, DEFAULT_FORECAST_POLICY, type ModelForecast } from "../src/forecast/ensemble.ts";
 
 const now = 1_800_000_000_000;
 const models: ModelForecast[] = [
@@ -32,5 +32,5 @@ test("low confidence does not invent a direction", () => {
   assert.equal(assessForecastEnsemble(uncertain, "BTCUSD", 3_600_000, now).direction, "NO_EDGE");
 });
 test("invalid policy fails closed", () => {
-  assert.equal(assessForecastEnsemble(models, "BTCUSD", 3_600_000, now, {...(undefined as never), minIndependentGroups:1}).direction, "UNAVAILABLE");
+  assert.equal(assessForecastEnsemble(models, "BTCUSD", 3_600_000, now, {...DEFAULT_FORECAST_POLICY, minIndependentGroups:1}).direction, "UNAVAILABLE");
 });
