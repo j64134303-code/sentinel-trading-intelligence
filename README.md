@@ -169,3 +169,8 @@ Sentinel can evaluate historical market reactions to event surprises for an exac
 ## Universal cross-system event validation
 
 Repeated rolling walk-forward event research now applies a common, system-aware validation contract across all supported trading systems. It keeps system/instrument/category/horizon identities separate; tests regime stability; limits event-cluster dominance; compares event predictions with both zero-reaction and matched non-event controls; enforces point-in-time chronology; and reports a conservative multiple-hypothesis confidence adjustment. This remains research-only: no trade signal, order authority, live feed or provider integration. See `docs/universal-event-validation.md`.
+
+
+### Cross-system repeated research validation
+
+A shared research-validation gate now evaluates each specialist system independently across repeated chronological walk-forward folds, reports fold- and regime-level net performance, compares event observations with one-to-one matched non-event controls, and applies Holm family-wise multiple-testing correction across a declared candidate family. It supports Forex, binary options, sports betting, crypto, shares/stocks, ETFs, indices, precious metals, energy, agriculture, bonds, futures and options without pooling evidence across systems, instruments or horizons. Missing matched controls, insufficient regimes or missing candidate-family membership remain inconclusive; weak folds or failed regime stability are rejected. The validator consumes supplied evidence and does not generate forecasts, prove causality, or authorise orders. See [cross-system research validation](docs/cross-system-research-validation.md).
