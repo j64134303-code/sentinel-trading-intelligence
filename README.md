@@ -154,3 +154,8 @@ A venue-model-aware microstructure layer now distinguishes central limit order b
 ### Cross-market macro intelligence
 
 A horizon-specific macro factor engine now evaluates monetary policy, real yields, inflation, USD, growth, credit, supply shocks, global liquidity, risk appetite and other cross-market drivers. It uses calibrated instrument sensitivities, source provenance, regime-drift cautions and explicit stress scenarios, and can withhold a guarded opportunity when macro evidence is unstable. See [cross-market macro intelligence](docs/cross-market-macro-intelligence.md). This is a tested calculation framework, not a live macro data feed or a claim of causal prediction.
+
+
+### Global event intelligence and release anticipation
+
+Point-in-time event intelligence evaluates central-bank decisions, inflation, employment, GDP, PMI, inventories, supply disruptions, geopolitical events, auctions, earnings, token unlocks, network events and regulatory changes. Events carry instrument and asset-class targeting, scheduled and available timestamps, source provenance and immutable data-vintage identifiers. Where consensus, actuals and historical surprise dispersion are available, Sentinel measures standardised surprise and prior-period revisions. Actuals cannot be consumed before release; revisions cannot rewrite earlier decisions. Configurable pre-event blackout and post-event stabilisation windows vary by event importance. Event intelligence is integrated as a veto/WAIT layer in the guarded opportunity pipeline and never creates a trade instruction. Calendar/news feeds, authenticated provider independence, impact mapping, immutable storage and validated event-reaction models remain production integration work.
