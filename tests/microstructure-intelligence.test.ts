@@ -28,7 +28,8 @@ test("dealer quotes and auction feeds retain their market-model caveats",()=>{
 });
 test("duplicate trades, malformed events and divergent reference prices are rejected",()=>{
  assert.equal(assessMicrostructure({...base,trades:[base.trades![0],base.trades![0]]},policy).status,"BLOCK");
- assert.equal(assessMicrostructure({...base,referenceMid:101},policy).status,"BLOCK");\n assert.equal(assessMicrostructure({...base,referenceSourceGroup:"exchange-venue"},policy).findings[0].code,"REFERENCE_INVALID");
+ assert.equal(assessMicrostructure({...base,referenceMid:101},policy).status,"BLOCK");
+ assert.equal(assessMicrostructure({...base,referenceSourceGroup:"exchange-venue"},policy).findings[0].code,"REFERENCE_INVALID");
  assert.equal(assessMicrostructure({...base,events:[{id:"a",action:"ADD",at:now-50},{id:"b",action:"CANCEL",at:now-40},{id:"c",action:"CANCEL",at:now-30},{id:"d",action:"CANCEL",at:now-20},{id:"e",action:"CANCEL",at:now-10}]},policy).findings.some(x=>x.code==="CANCEL_HEAVY_FLOW"),true);
 });
 test("missing sequence continuity and invalid policy cannot be accepted",()=>{
