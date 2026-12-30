@@ -54,3 +54,10 @@ test("macro gate blocks mismatched identity and withholds caution from final rev
  const unstable={...evidence,exposures:[{...evidence.exposures[0],regimeId:"OLD" },evidence.exposures[1]]};
  assert.equal(assessMacroGuardedOpportunity(base,evidence.symbol,evidence.assetClass,unstable,policy).verdict,"WAIT");
 });
+
+test("factor betas cannot be borrowed across symbols, asset classes, horizons or model vintages",()=>{
+ assert.equal(assessMacroCrossMarket({...evidence,exposures:[{...evidence.exposures[0],symbol:"EURUSD"},evidence.exposures[1]]},policy).status,"BLOCK");
+ assert.equal(assessMacroCrossMarket({...evidence,exposures:[{...evidence.exposures[0],horizonSeconds:60},evidence.exposures[1]]},policy).status,"BLOCK");
+ assert.equal(assessMacroCrossMarket({...evidence,exposures:[{...evidence.exposures[0],calibrationGroupId:"different"},evidence.exposures[1]]},policy).findings[0].code,"CALIBRATION_GROUP_MISMATCH");
+ assert.equal(assessMacroCrossMarket({...evidence,observations:[{...evidence.observations[0],vintageId:""},evidence.observations[1]]},policy).status,"BLOCK");
+});
