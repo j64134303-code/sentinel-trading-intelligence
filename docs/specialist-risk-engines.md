@@ -7,14 +7,14 @@ Sentinel has distinct system-specific risk assessments. All systems share the ce
 | Forex | Trading session, macro blackout, weekend gaps, rollover costs, margin level, spread/slippage |
 | Binary options | Authorised provider and jurisdiction, maximum loss, payout ratio, expiry, independent price feed |
 | Sports betting | Authorised operator and jurisdiction, verified event/odds, suspended-market state, event integrity, stake cap |
-| Crypto | Exchange health, withdrawals, funding, liquidation buffer, custody/counterparty and token-contract risk |
+| Crypto | Exchange health, withdrawals, funding, liquidation buffer, custody/counterparty and token-contract risk; Bitcoin additionally requires issuance/halving freshness, network health/hash-rate, miner-flow risk, spot/perpetual basis and exchange concentration |
 | Shares/stocks | Exchange session, trading halts, corporate actions, earnings blackout, borrow availability |
 | ETFs/indexes | Session/halts and corporate-action or constituent/basket evidence |
 | Metals/energy/agriculture | Contract expiry/delivery, inventory/crop/weather/supply shocks |
 | Bonds | Issuer credit, duration stress and settlement |
 | Futures/options | Contract terms, expiry, settlement and margin stress |
 
-Every assessment fails closed on missing, malformed, stale or out-of-range evidence. A local system failure pauses that system; account loss/drawdown or unreliable global state halts all new exposure. These modules do not place bets or trades.
+Every assessment fails closed on missing, malformed, stale or out-of-range evidence and reports missing specialist evidence explicitly. Bitcoin is treated as a crypto instrument with additional Bitcoin-only checks; it is not reduced to a generic crypto profile. A local system failure pauses that system; account loss/drawdown or unreliable global state halts all new exposure. These modules do not place bets or trades.
 
 ## Shared risk-control state
 
