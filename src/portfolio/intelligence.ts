@@ -94,6 +94,8 @@ function pairKey(a: string, b: string): string {
   return [normalized(a), normalized(b)].sort().join("|");
 }
 
+const SUPPORTED_ASSET_CLASSES = new Set<AssetClass>(["FOREX","PRECIOUS_METAL","ENERGY","AGRICULTURE","INDIVIDUAL_STOCK","ETF","INDEX","CRYPTO","BOND","FUTURE","OPTION"]);
+
 function validPositive(value: number): boolean {
   return Number.isFinite(value) && value > 0;
 }
@@ -168,6 +170,7 @@ export function assessPortfolioIntelligence(
   let grossNotional = 0;
   let totalRisk = 0;
   let slowestExit = 0;
+  let expectedStressScenarios: Set<string> | null = null;
 
   for (const position of input.positions) {
     if (!position || typeof position !== "object") return block("Portfolio contains a malformed position");
@@ -177,11 +180,13 @@ export function assessPortfolioIntelligence(
     if (!id || ids.has(id)) return block("Portfolio contains a missing or duplicate position ID");
     ids.add(id);
     if (!symbol || !venue) return block("Every position requires a symbol and venue");
+    if (!SUPPORTED_ASSET_CLASSES.has(position.assetClass)) return block(`Position ${symbol} has an unsupported asset class`);
+    if (position.sector !== undefined && typeof position.sector !== "string") return block(`Sector classification for ${symbol} is malformed`);
     if (position.side !== "LONG" && position.side !== "SHORT") return block("Portfolio position side is invalid");
     if (position.assetClass === "INDIVIDUAL_STOCK" && !position.sector?.trim()) return block("Individual stock positions require sector look-through");
     if (position.assetClass === "INDIVIDUAL_STOCK" && !position.sector?.trim()) return block("Individual stock positions require sector look-through");
     if (!validPositive(position.notionalAccount) ||
-        !Number.isFinite(position.riskAmountAccount) || position.riskAmountAccount < 0 ||
+        !validPositive(position.riskAmountAccount) ||
         !Number.isFinite(position.liquidityDaysToExit) || position.liquidityDaysToExit < 0) {
       return block(`Position ${symbol} contains invalid notional, stop risk or liquidity values`);
     }
@@ -218,6 +223,13 @@ export function assessPortfolioIntelligence(
     }
     if (!position.stressLossesAccount || typeof position.stressLossesAccount !== "object" || Array.isArray(position.stressLossesAccount) || Object.keys(position.stressLossesAccount).length === 0) {
       return block(`Stress-loss scenarios are missing or malformed for ${symbol}`);
+    }
+    const scenarioKeys = Object.keys(position.stressLossesAccount).map(normalized);
+    if (new Set(scenarioKeys).size !== scenarioKeys.length) return block(`Stress scenarios contain duplicate names for ${symbol}`);
+    const currentScenarios = new Set(scenarioKeys);
+    if (expectedStressScenarios === null) expectedStressScenarios = currentScenarios;
+    else if (expectedStressScenarios.size !== currentScenarios.size || [...expectedStressScenarios].some(key => !currentScenarios.has(key))) {
+      return block("Every open position must provide the same complete stress-scenario set");
     }
     for (const [scenario, loss] of Object.entries(position.stressLossesAccount as Record<string, number>)) {
       if (!scenario.trim() || !Number.isFinite(loss) || loss < 0) {
