@@ -100,3 +100,8 @@ Portfolio accounting includes OPEN positions, PENDING orders and UNKNOWN broker 
 ### Instrument-specific stress repricing
 
 The portfolio stress repricing aggregator now requires complete, fresh position-by-scenario marks from specialist pricing adapters, validates instrument/scenario/model identity and input fingerprints, checks base marks against reconciled position values, and conservatively aggregates losses by scenario, asset class and position without using gains to offset losses. It deliberately does not pretend that one formula correctly prices every asset class. Specialist pricing models, authenticated evidence, independent verification and calibration remain production requirements. A CLEAR result is not a trade instruction.
+
+
+### Strategy performance evidence
+
+A trade-ledger performance module now reports gross and net P&L after recorded costs, return, equity-curve drawdown, win rate with a Wilson interval, expectancy, average win/loss, profit factor, payoff ratio, per-trade Sharpe/Sortino diagnostics and optional same-window benchmark excess return. Invalid chronology, duplicate IDs, inconsistent P&L, negative costs and malformed benchmark evidence fail closed; insufficient samples are INCONCLUSIVE, not PASS. The ratios are explicitly not annualized because trade holding periods may differ. This is descriptive evidence only and does not allocate capital or authorize execution.
