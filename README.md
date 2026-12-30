@@ -184,3 +184,8 @@ The event-reaction research path now has a repeated rolling-origin extension wit
 ### Dedicated specialist risk gates
 
 Specialist risk checks now use separate typed evidence contracts for ETFs (NAV/tracking/holdings/creation-redemption), indexes (breadth/concentration/basis), precious metals (real yields and contract terms), energy and agriculture (inventory/weather/supply and seasonal evidence), futures (first notice, delivery eligibility, roll and variation margin), and options (exercise, assignment, implied volatility, liquidity and maximum loss). Each system pauses independently on its own missing or breached evidence; account-wide loss and stale global evidence still trigger the shared halt. These gates remain non-executing and require authenticated, point-in-time provider adapters before production use.
+
+
+### Authenticated provider-neutral market-data intake
+
+A server-side feed intake boundary now verifies provider-authenticated messages against protected provider registration, server-owned independence groups and symbol allowlists. It checks receiver clock skew, feed latency, provider rate limits, sequence replay/gaps and quote integrity; repeated authentication failures halt the provider pending approved review. Invalid messages are blocked or quarantined, never replaced with invented prices. See [authenticated market-feed intake](docs/authenticated-market-feed-intake.md). This is not a connected live feed: provider-specific authentication, shared durable sequence/rate state, heartbeats, outage alerting, secrets and real provider adapters remain to be integrated.
