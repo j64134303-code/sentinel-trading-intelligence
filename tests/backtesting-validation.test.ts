@@ -38,7 +38,7 @@ test("walk-forward refuses to label insufficient evidence as a pass", () => {
 
 test("walk-forward can fail a strategy that misses predeclared thresholds", () => {
   const result = runWalkForwardValidation(bars,() => visible => ({
-    side:"LONG",stopPrice:visible[visible.length-1].close-10,targetPrice:visible[visible.length-1].close+1
+    side:"SHORT",stopPrice:visible[visible.length-1].close+1,targetPrice:visible[visible.length-1].close-100
   }),config,{
     trainingBars:5,testBars:5,stepBars:5,minimumTradesPerFold:0,minimumFolds:2,
     minimumProfitableFoldPct:100,maximumMedianDrawdownPct:0
