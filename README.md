@@ -47,3 +47,14 @@ Instrument-aware sizing is available as a separate calculation that requires exp
 ### Provider-neutral market-data intake
 
 A normalized quote-intake layer now validates provider identity and independence group, symbol, bid/ask integrity, event time versus receive time, future-clock skew, staleness and sequence numbers. Consensus assessment requires genuinely distinct provider groups, synchronized event timestamps and prices within a configurable deviation band. Rejected observations remain visible with reasons; a consensus is marked unsafe when any required integrity condition fails. This is an ingestion/validation core only: no live vendor adapters, licensed feed entitlements, failover transport or exchange-certified timestamps are connected yet. Provider groups must be assigned from verified ownership/infrastructure information; two aliases from one vendor must never be counted as independent.
+
+
+### Historical market-data integrity
+
+A bar-series validator checks fixed-interval alignment, OHLC validity, duplicate/out-of-order timestamps and missing intervals. It reports possible session gaps without silently fabricating candles. Production gap classification still requires authoritative exchange calendars, venue holidays, daylight-saving rules and instrument-specific trading sessions.
+
+### KES deposits and withdrawals (guarded foundation)
+
+A payment-intent lifecycle supports M-Pesa and bank rails in Kenyan shillings. It validates amount limits and verified beneficiary references, requires authenticated provider confirmation, matches amount/currency/intent/provider reference, and requires independent external settlement reconciliation before a movement is considered available to the trading account. Provider confirmation alone never credits funds. Idempotency keys are part of each intent.
+
+This is deliberately not a wallet or custody system. Sentinel does not hold customer money, initiate a live transfer, or make a balance available based on a screenshot, SMS, browser redirect or unverified callback. The intended production design is to route deposits to a properly authorised broker/regulated payment partner and withdrawals back to a verified account owned by the same customer. Live M-Pesa Daraja and bank integrations, provider credentials, callback signature/authentication, KYC/AML, sanctions screening, safeguarding, chargebacks, fees, limits, reconciliation feeds and legal/compliance approval are not connected yet.
