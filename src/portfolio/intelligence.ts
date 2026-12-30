@@ -54,6 +54,7 @@ export interface PortfolioIntelligencePolicy {
 
 export interface PortfolioIntelligenceInput {
   equityAccount: number;
+  portfolioDrawdownPct: number;
   asOf: number;
   positions: readonly PortfolioLeg[];
   correlations: readonly PortfolioCorrelation[];
@@ -70,7 +71,8 @@ export interface PortfolioIntelligenceResult {
     assetClassNotionalPct: Record<string, number>;
     sectorNotionalPct: Record<string, number>;
     venueNotionalPct: Record<string, number>;
-    currencyNetExposurePct: Record<string, number>;\n    currencyGrossExposurePct: Record<string, number>;
+    currencyNetExposurePct: Record<string, number>;
+    currencyGrossExposurePct: Record<string, number>;
     correlatedPairs: Array<{ symbolA: string; symbolB: string; correlation: number; combinedRiskPct: number }>;
     stressLossPct: Record<string, number>;
     slowestExitDays: number;
@@ -104,7 +106,10 @@ function validPolicy(p: PortfolioIntelligencePolicy): boolean {
   ];
   return positive.every(validPositive) &&
     Number.isFinite(p.correlationThreshold) && p.correlationThreshold >= 0 && p.correlationThreshold <= 1 &&
-    Number.isInteger(p.minCorrelationSamples) && p.minCorrelationSamples >= 2 &&\n    Number.isInteger(p.maxPositions) && p.maxPositions > 0 &&\n    Number.isInteger(p.maxCorrelationRecords) && p.maxCorrelationRecords >= 0 &&\n    validPositive(p.maxPortfolioDrawdownPct) && p.maxPortfolioDrawdownPct <= 100 &&
+    Number.isInteger(p.minCorrelationSamples) && p.minCorrelationSamples >= 2 &&
+    Number.isInteger(p.maxPositions) && p.maxPositions > 0 &&
+    Number.isInteger(p.maxCorrelationRecords) && p.maxCorrelationRecords >= 0 &&
+    validPositive(p.maxPortfolioDrawdownPct) && p.maxPortfolioDrawdownPct <= 100 &&
     typeof p.requireCompleteCorrelationMatrix === "boolean";
 }
 
@@ -130,11 +135,15 @@ export function assessPortfolioIntelligence(
     metrics: emptyMetrics, isTradeInstruction: false
   });
 
-  if (!input || typeof input !== "object") return block("Portfolio input is malformed");\n  if (!validPolicy(input.policy)) return block("Portfolio risk policy is invalid");
-  if (!validPositive(input.equityAccount) || !Number.isFinite(input.asOf) ||\n      !Number.isFinite(input.portfolioDrawdownPct) || input.portfolioDrawdownPct < 0 || input.portfolioDrawdownPct > 100) {
+  if (!input || typeof input !== "object") return block("Portfolio input is malformed");
+  if (!input || typeof input !== "object") return block("Portfolio input is malformed");
+  if (!validPolicy(input.policy)) return block("Portfolio risk policy is invalid");
+  if (!validPositive(input.equityAccount) || !Number.isFinite(input.asOf) ||
+      !Number.isFinite(input.portfolioDrawdownPct) || input.portfolioDrawdownPct < 0 || input.portfolioDrawdownPct > 100) {
     return block("Portfolio equity or evaluation timestamp is invalid");
   }
-  if (!Array.isArray(input.positions) || !Array.isArray(input.correlations) ||\n      input.positions.length > input.policy.maxPositions || input.correlations.length > input.policy.maxCorrelationRecords) {
+  if (!Array.isArray(input.positions) || !Array.isArray(input.correlations) ||
+      input.positions.length > input.policy.maxPositions || input.correlations.length > input.policy.maxCorrelationRecords) {
     return block("Portfolio positions or correlation data are malformed");
   }
 
@@ -143,20 +152,24 @@ export function assessPortfolioIntelligence(
   const assetNotional: Record<string, number> = {};
   const sectorNotional: Record<string, number> = {};
   const venueNotional: Record<string, number> = {};
-  const currencyNet: Record<string, number> = {};\n  const currencyGross: Record<string, number> = {};
+  const currencyNet: Record<string, number> = {};
+  const currencyGross: Record<string, number> = {};
   const stressLosses: Record<string, number> = {};
   let grossNotional = 0;
   let totalRisk = 0;
   let slowestExit = 0;
 
   for (const position of input.positions) {
-    const id = position.positionId.trim();
-    const symbol = normalized(position.symbol);
-    const venue = normalized(position.venue);
+    if (!position || typeof position !== "object") return block("Portfolio contains a malformed position");
+    const id = typeof position.positionId === "string" ? position.positionId.trim() : "";
+    const symbol = typeof position.symbol === "string" ? normalized(position.symbol) : "";
+    const venue = typeof position.venue === "string" ? normalized(position.venue) : "";
     if (!id || ids.has(id)) return block("Portfolio contains a missing or duplicate position ID");
     ids.add(id);
     if (!symbol || !venue) return block("Every position requires a symbol and venue");
-    if (position.side !== "LONG" && position.side !== "SHORT") return block("Portfolio position side is invalid");\n    if (position.assetClass === "INDIVIDUAL_STOCK" && !position.sector?.trim()) return block("Individual stock positions require sector look-through");
+    if (position.side !== "LONG" && position.side !== "SHORT") return block("Portfolio position side is invalid");
+    if (position.assetClass === "INDIVIDUAL_STOCK" && !position.sector?.trim()) return block("Individual stock positions require sector look-through");
+    if (position.assetClass === "INDIVIDUAL_STOCK" && !position.sector?.trim()) return block("Individual stock positions require sector look-through");
     if (!validPositive(position.notionalAccount) ||
         !Number.isFinite(position.riskAmountAccount) || position.riskAmountAccount < 0 ||
         !Number.isFinite(position.liquidityDaysToExit) || position.liquidityDaysToExit < 0) {
@@ -181,7 +194,8 @@ export function assessPortfolioIntelligence(
       if (!/^[A-Z]{3}$/.test(code) || !Number.isFinite(exposure)) {
         return block(`Currency exposure for ${symbol} is invalid`);
       }
-      add(currencyNet, code, exposure);\n      add(currencyGross, code, Math.abs(exposure));
+      add(currencyNet, code, exposure);
+      add(currencyGross, code, Math.abs(exposure));
     }
     if (!position.stressLossesAccount || typeof position.stressLossesAccount !== "object" || Array.isArray(position.stressLossesAccount)) {
       return block(`Stress-loss scenarios are missing or malformed for ${symbol}`);
@@ -197,14 +211,16 @@ export function assessPortfolioIntelligence(
   const symbolRows = [...positionsBySymbol.entries()];
   const correlationMap = new Map<string, PortfolioCorrelation>();
   for (const c of input.correlations) {
-    const a = normalized(c.symbolA);
-    const b = normalized(c.symbolB);
+    if (!c || typeof c !== "object") return block("Correlation matrix contains a malformed record");
+    const a = typeof c.symbolA === "string" ? normalized(c.symbolA) : "";
+    const b = typeof c.symbolB === "string" ? normalized(c.symbolB) : "";
     if (!a || !b || a === b || !Number.isFinite(c.correlation) || c.correlation < -1 || c.correlation > 1 ||
         !Number.isFinite(c.observedAt) || c.observedAt > input.asOf ||
         input.asOf - c.observedAt > input.policy.maxCorrelationAgeMs ||
         !Number.isInteger(c.sampleCount) || c.sampleCount < input.policy.minCorrelationSamples) {
       return block("Correlation evidence is malformed, stale, future-dated or under-sampled");
     }
+    if (!positionsBySymbol.has(a) || !positionsBySymbol.has(b)) return block("Correlation matrix contains a symbol outside the active portfolio");
     const key = pairKey(a, b);
     if (correlationMap.has(key)) return block("Correlation matrix contains duplicate symbol pairs");
     correlationMap.set(key, c);
@@ -237,17 +253,20 @@ export function assessPortfolioIntelligence(
   const assetClassNotionalPct = Object.fromEntries(Object.entries(assetNotional).map(([k,v]) => [k,v / input.equityAccount * 100]));
   const sectorNotionalPct = Object.fromEntries(Object.entries(sectorNotional).map(([k,v]) => [k,v / input.equityAccount * 100]));
   const venueNotionalPct = Object.fromEntries(Object.entries(venueNotional).map(([k,v]) => [k,v / input.equityAccount * 100]));
-  const currencyNetExposurePct = Object.fromEntries(Object.entries(currencyNet).map(([k,v]) => [k,v / input.equityAccount * 100]));\n  const currencyGrossExposurePct = Object.fromEntries(Object.entries(currencyGross).map(([k,v]) => [k,v / input.equityAccount * 100]));
+  const currencyNetExposurePct = Object.fromEntries(Object.entries(currencyNet).map(([k,v]) => [k,v / input.equityAccount * 100]));
+  const currencyGrossExposurePct = Object.fromEntries(Object.entries(currencyGross).map(([k,v]) => [k,v / input.equityAccount * 100]));
   const stressLossPct = Object.fromEntries(Object.entries(stressLosses).map(([k,v]) => [k,v / input.equityAccount * 100]));
   const largestSymbolNotionalPct = Math.max(0, ...symbolRows.map(([,v]) => v.notional / input.equityAccount * 100));
 
-  if (input.portfolioDrawdownPct >= input.policy.maxPortfolioDrawdownPct) reasons.push("Portfolio drawdown limit reached");\n  if (totalStopRiskPct > input.policy.maxTotalStopRiskPct) reasons.push("Total portfolio stop-risk exceeds its limit");
+  if (input.portfolioDrawdownPct >= input.policy.maxPortfolioDrawdownPct) reasons.push("Portfolio drawdown limit reached");
+  if (totalStopRiskPct > input.policy.maxTotalStopRiskPct) reasons.push("Total portfolio stop-risk exceeds its limit");
   if (grossNotionalPct > input.policy.maxGrossNotionalToEquity * 100) reasons.push("Gross portfolio notional exceeds its leverage limit");
   if (largestSymbolNotionalPct > input.policy.maxSingleSymbolNotionalPct) reasons.push("Single-symbol concentration exceeds its limit");
   for (const [key, value] of Object.entries(assetClassNotionalPct)) if (value > input.policy.maxAssetClassNotionalPct) reasons.push(`Asset-class concentration exceeds its limit: ${key}`);
   for (const [key, value] of Object.entries(sectorNotionalPct)) if (value > input.policy.maxSectorNotionalPct) reasons.push(`Sector concentration exceeds its limit: ${key}`);
   for (const [key, value] of Object.entries(venueNotionalPct)) if (value > input.policy.maxVenueNotionalPct) reasons.push(`Venue concentration exceeds its limit: ${key}`);
-  for (const [key, value] of Object.entries(currencyNetExposurePct)) if (Math.abs(value) > input.policy.maxCurrencyNetExposurePct) reasons.push(`Currency net-factor exposure exceeds its limit: ${key}`);\n  for (const [key, value] of Object.entries(currencyGrossExposurePct)) if (value > input.policy.maxCurrencyGrossExposurePct) reasons.push(`Currency gross-factor exposure exceeds its limit: ${key}`);
+  for (const [key, value] of Object.entries(currencyNetExposurePct)) if (Math.abs(value) > input.policy.maxCurrencyNetExposurePct) reasons.push(`Currency net-factor exposure exceeds its limit: ${key}`);
+  for (const [key, value] of Object.entries(currencyGrossExposurePct)) if (value > input.policy.maxCurrencyGrossExposurePct) reasons.push(`Currency gross-factor exposure exceeds its limit: ${key}`);
   for (const [key, value] of Object.entries(stressLossPct)) if (value > input.policy.maxStressLossPct) reasons.push(`Stress scenario loss exceeds its limit: ${key}`);
   if (slowestExit > input.policy.maxLiquidityDaysToExit) reasons.push("At least one position exceeds the portfolio liquidity exit horizon");
 
