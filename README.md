@@ -150,3 +150,7 @@ A cross-ecosystem benchmark now compares Forex expert-advisor platforms, cross-a
 ### Venue-aware microstructure intelligence
 
 A venue-model-aware microstructure layer now distinguishes central limit order books, OTC quote streams, dealer markets and auctions. It validates feed timing, book sequencing, depth, spread, trade flow and reference divergence, and is integrated into guarded opportunity review. It never invents a global Forex order book or treats cancellation-heavy flow as proof of manipulation. See [microstructure intelligence](docs/microstructure-intelligence.md). Live venue adapters and order submission remain disabled.
+
+### Cross-market macro intelligence
+
+A horizon-specific macro factor engine now evaluates monetary policy, real yields, inflation, USD, growth, credit, supply shocks, global liquidity, risk appetite and other cross-market drivers. It uses calibrated instrument sensitivities, source provenance, regime-drift cautions and explicit stress scenarios, and can withhold a guarded opportunity when macro evidence is unstable. See [cross-market macro intelligence](docs/cross-market-macro-intelligence.md). This is a tested calculation framework, not a live macro data feed or a claim of causal prediction.
