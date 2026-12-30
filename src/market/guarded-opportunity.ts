@@ -41,3 +41,27 @@ export function assessContextualMarketOpportunity(
  const verdict=base.verdict==="BLOCK"?"BLOCK":base.verdict==="WAIT"||!context.readyForReview?"WAIT":"ELIGIBLE_FOR_REVIEW";
  return {...base,verdict,reasons:[...base.reasons,...context.reasons],contextReady:context.readyForReview,contextReasons:context.reasons,orderSubmitted:false};
 }
+
+import {assessSpecialistMarketEvidence,type EvidenceEnvelope,type SpecialistEvidencePolicy,type SpecialistMarketEvidence} from "./specialist-evidence.ts";
+import type {AssetClass} from "./instruments.ts";
+
+const assetClassForSystem:Partial<Record<HorizonGuardedOpportunityInput["market"]["system"],AssetClass>>={
+ FOREX:"FOREX",CRYPTO:"CRYPTO",PRECIOUS_METALS:"PRECIOUS_METAL",ENERGY:"ENERGY",AGRICULTURE:"AGRICULTURE",
+ SHARES_STOCKS:"INDIVIDUAL_STOCK",ETF:"ETF",INDEX:"INDEX",BONDS:"BOND",FUTURES:"FUTURE",OPTIONS:"OPTION"
+};
+export function assessSpecialistContextualOpportunity(
+ input:HorizonGuardedOpportunityInput,
+ alignment:AlignmentResult,
+ executionTimeframe:SupportedTimeframe,
+ contextPolicy:TimeframeContextPolicy,
+ envelope:EvidenceEnvelope,
+ specialistEvidence:SpecialistMarketEvidence,
+ specialistPolicy:SpecialistEvidencePolicy
+):HorizonGuardedOpportunityResult & {contextReady:boolean;specialistReady:boolean;specialistFindings:ReturnType<typeof assessSpecialistMarketEvidence>["findings"]} {
+ const contextual=assessContextualMarketOpportunity(input,alignment,executionTimeframe,contextPolicy);
+ const specialist=assessSpecialistMarketEvidence(envelope,specialistEvidence,specialistPolicy);
+ const expected=assetClassForSystem[input.market.system];
+ const identityValid=Boolean(expected&&expected===specialistEvidence.assetClass&&envelope.symbol.trim().toUpperCase()===input.market.symbol.trim().toUpperCase()&&envelope.now===input.market.now);
+ const verdict=!identityValid?"BLOCK":contextual.verdict==="BLOCK"?"BLOCK":contextual.verdict==="WAIT"||!specialist.readyForAnalysis?"WAIT":"ELIGIBLE_FOR_REVIEW";
+ return {...contextual,verdict,reasons:[...contextual.reasons,...(!identityValid?["Specialist evidence asset class, symbol or timestamp does not match the opportunity"]:[]),...specialist.findings.map(x=>x.message)],specialistReady:identityValid&&specialist.readyForAnalysis,specialistFindings:specialist.findings,orderSubmitted:false};
+}
