@@ -116,3 +116,20 @@ export function assessEventProtectedOpportunity(
  const verdict=!identityMatches||eventIntelligence.status==="BLOCK"||base.verdict==="BLOCK"?"BLOCK":base.verdict==="WAIT"||eventIntelligence.status==="WAIT"||eventIntelligence.status==="CAUTION"?"WAIT":"ELIGIBLE_FOR_REVIEW";
  return {...base,verdict,reasons:[...base.reasons,...(!identityMatches?["Event evidence symbol, asset class or holding horizon does not match the guarded opportunity"]:[]),...eventIntelligence.findings.map(x=>x.message)],eventIntelligence,orderSubmitted:false};
 }
+
+import type {EventReactionResult} from "./event-reaction-learning.ts";
+
+/** Event-response research can withhold review, but can never create a directional instruction. */
+export function assessEventReactionProtectedOpportunity(
+ base:Pick<HorizonGuardedOpportunityResult,"verdict"|"reasons"|"holdingPeriodSeconds"|"orderSubmitted">,
+ expectedSymbol:string,
+ expectedAssetClass:string,
+ expectedCategory:string,
+ expectedReactionWindowSeconds:number,
+ expectedModelVersion:string,
+ reaction:EventReactionResult
+):Pick<HorizonGuardedOpportunityResult,"verdict"|"reasons"|"holdingPeriodSeconds"|"orderSubmitted"> & {eventReaction:EventReactionResult} {
+ const identityMatches=Boolean(reaction&&reaction.identity&&typeof expectedSymbol==="string"&&reaction.identity.symbol.toUpperCase()===expectedSymbol.trim().toUpperCase()&&reaction.identity.assetClass===expectedAssetClass&&reaction.identity.category===expectedCategory&&reaction.identity.horizonSeconds===base.holdingPeriodSeconds&&reaction.identity.reactionWindowSeconds===expectedReactionWindowSeconds&&reaction.identity.modelVersion===expectedModelVersion);
+ const verdict=!identityMatches||reaction.status==="REJECTED"?"BLOCK":base.verdict==="BLOCK"?"BLOCK":base.verdict==="WAIT"||reaction.status!=="VALIDATED"?"WAIT":"ELIGIBLE_FOR_REVIEW";
+ return {...base,verdict,reasons:[...base.reasons,...(!identityMatches?["Event reaction evidence identity does not match the exact instrument, category, horizon, reaction window or model version"]:[]),...reaction.findings],eventReaction:reaction,orderSubmitted:false};
+}
