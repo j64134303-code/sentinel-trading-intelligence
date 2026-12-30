@@ -65,7 +65,7 @@ function validPolicy(p:EventIntelligencePolicy):boolean {
 }
 function matches(e:EventObservation,symbol:string,assetClass:string):boolean {
  const t=e.target;
- return t.symbols.includes(symbol.toUpperCase())||t.assetClasses.includes(assetClass)||t.currencies.some(c=>symbol.toUpperCase().includes(c.toUpperCase()))||t.sectors.length>0||t.regions.length>0;
+ return t.symbols.some(x=>typeof x==="string"&&x.toUpperCase()===symbol.toUpperCase())||t.assetClasses.some(x=>typeof x==="string"&&x===assetClass)||t.currencies.some(x=>typeof x==="string"&&symbol.toUpperCase().includes(x.toUpperCase()));
 }
 function zScore(value:number|null,reference:number|null,std:number|null):number|null {
  if(value===null||reference===null||std===null)return null;
