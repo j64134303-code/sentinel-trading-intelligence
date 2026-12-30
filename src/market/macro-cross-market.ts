@@ -93,7 +93,7 @@ export function assessMacroCrossMarket(e:MacroCrossMarketEvidence,p:MacroCrossMa
  const findings:MacroCrossMarketAssessment["findings"]=[];
  const observationMap=new Map<MacroFactor,MacroFactorObservation>();
  for(const o of e.observations){
-  if(!o||!knownFactors.includes(o.factor)||observationMap.has(o.factor)||!finite(o.zScore)||!finite(o.previousZScore)||Math.abs(o.zScore)>p.maxFactorAbsZScore||Math.abs(o.zScore-o.previousZScore)>p.maxFactorChangeZScore||!finite(o.observedAt)||o.observedAt>e.now||e.now-o.observedAt>Math.min(e.maxAgeMs,p.maxAgeMs)||!Array.isArray(o.sourceGroups)||o.sourceGroups.some(x=>typeof x!=="string"||!x.trim())||new Set(o.sourceGroups).size!==o.sourceGroups.length)return blocked(e,[{severity:"BLOCK",code:"FACTOR_OBSERVATION_INVALID",message:"A factor observation is duplicated, stale, extreme, malformed or has invalid source provenance"}]);
+  if(!o||!knownFactors.includes(o.factor)||observationMap.has(o.factor)||!finite(o.zScore)||!finite(o.previousZScore)||Math.abs(o.zScore)>p.maxFactorAbsZScore||Math.abs(o.zScore-o.previousZScore)>p.maxFactorChangeZScore||!finite(o.observedAt)||o.observedAt>e.now||e.now-o.observedAt>Math.min(e.maxAgeMs,p.maxAgeMs)||!Array.isArray(o.sourceGroups)||o.sourceGroups.some((x:unknown)=>typeof x!=="string"||!x.trim())||new Set(o.sourceGroups).size!==o.sourceGroups.length)return blocked(e,[{severity:"BLOCK",code:"FACTOR_OBSERVATION_INVALID",message:"A factor observation is duplicated, stale, extreme, malformed or has invalid source provenance"}]);
   if(new Set(o.sourceGroups).size<p.minIndependentSourceGroups)return blocked(e,[{severity:"BLOCK",code:"FACTOR_SOURCE_INDEPENDENCE",message:`Insufficient independent source groups for ${o.factor}`}]);
   observationMap.set(o.factor,o);
  }
