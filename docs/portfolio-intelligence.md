@@ -6,7 +6,7 @@ The portfolio intelligence layer is an independent veto between specialist strat
 
 ## What is aggregated
 
-- **Stop risk:** sum of each open position's conservative stop loss in account currency, including estimated costs.
+- **Stop risk:** sum of each open position, pending order and unreconciled/unknown broker outcome's conservative stop loss in account currency, including estimated costs. Unknown order states remain fully counted until broker reconciliation.
 - **Gross exposure:** absolute market value across all positions, divided by current account equity.
 - **Single-symbol concentration:** combines multiple legs in the same instrument before applying the limit.
 - **Asset-class concentration:** Forex, crypto, stocks, commodities, derivatives and other instrument classes remain separately visible.
@@ -19,7 +19,7 @@ The portfolio intelligence layer is an independent veto between specialist strat
 
 ## Correlation estimation\n\nA separate estimator computes pairwise Pearson correlation only on exact shared timestamps. It refuses interpolation, forward-fill, future observations, stale series, duplicate/out-of-order timestamps, zero-variance series, non-finite values, insufficient aligned samples and oversized histories. The portfolio gate then checks the estimate age and sample count again. Correlation remains a diagnostic: Pearson estimates can miss nonlinear dependence, tail co-movement and regime changes.\n\n## Fail-closed controls
 
-The module blocks on malformed positions, duplicate position IDs, invalid numbers, missing currency/stress evidence, stale or future-dated correlation estimates, insufficient correlation samples, duplicate or out-of-portfolio correlation pairs, missing required pairs, invalid limits, excessive input counts, and arithmetic overflow. An incomplete correlation matrix cannot be treated as zero correlation when complete coverage is required.
+The module counts OPEN, PENDING and UNKNOWN broker exposure legs together; unconfirmed order outcomes are never assumed cancelled. It blocks on malformed positions, duplicate position IDs, invalid numbers, missing currency/stress evidence, stale or future-dated correlation estimates, insufficient correlation samples, duplicate or out-of-portfolio correlation pairs, missing required pairs, invalid limits, excessive input counts, and arithmetic overflow. An incomplete correlation matrix cannot be treated as zero correlation when complete coverage is required.
 
 The policy is explicit input and must be owned by a separately protected configuration layer. Strategies must not be able to relax it. Production integration must authenticate the source of equity, positions, exposures, stress estimates and correlation evidence; validate timestamps and account-currency conversions; and persist an immutable audit record for every assessment.
 
