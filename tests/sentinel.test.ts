@@ -76,3 +76,18 @@ test("price source disagreement is blocked", () => {
 test("bad stop placement cannot pass", () => {
   assert.equal(decide({ ...base, long: { ...goodLong, stopPrice: 104 } }).verdict, "WAIT");
 });
+test("decision engine waits when market threat analysis detects a volatility shock", () => {
+  const shocked = [...candles];
+  const last = shocked.length - 1;
+  shocked[last] = { ...shocked[last], open: 103.9, high: 105, low: 102.8, close: 104.5 };
+  const result = decide({ ...base, snapshot: { ...snapshot, candles: shocked }, long: goodLong });
+  assert.equal(result.verdict, "WAIT");
+  assert.equal(result.orderSubmitted, false);
+  assert.ok(result.reasons.some(reason => reason.toLowerCase().includes("extreme") || reason.toLowerCase().includes("volatility")));
+});
+test("decision engine halts when price sources materially diverge", () => {
+  const divergent = { ...snapshot, sources: [snapshot.sources[0], { ...snapshot.sources[1], bid: 105, ask: 105.02 }] };
+  const result = decide({ ...base, snapshot: divergent, long: goodLong });
+  assert.equal(result.verdict, "HALT");
+  assert.equal(result.orderSubmitted, false);
+});
