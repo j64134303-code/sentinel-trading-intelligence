@@ -15,7 +15,8 @@ type AuditRow={sequence:number|string;event_json:unknown;previous_hash:string;ev
 
 /** PostgreSQL transactional adapter. Supply a trusted driver with SERIALIZABLE/row-lock semantics. */
 export class PostgresRiskControlStore implements RiskControlStore {
- constructor(private readonly db:RiskControlSqlDatabase){}
+ private readonly db:RiskControlSqlDatabase;
+ constructor(db:RiskControlSqlDatabase){this.db=db;}
  async load():Promise<RiskControlState>{
   return this.db.transaction(async tx=>{
    const result=await tx.query<StateRow>("SELECT version, global_halt, paused_systems, quarantined_strategies, updated_at FROM sentinel_risk_control_state WHERE singleton_id = 1");
