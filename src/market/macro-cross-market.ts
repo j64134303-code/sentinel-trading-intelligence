@@ -79,6 +79,7 @@ export interface MacroCrossMarketAssessment {
  regimeInstability:boolean;
  factorContributions:MacroFactorContribution[];
  scenarios:MacroScenarioResult[];
+ worstScenarioReturnBps:number|null;
  findings:Array<{severity:"BLOCK"|"CAUTION";code:string;message:string}>;
  readyForOpportunityReview:boolean;
  orderAuthorised:false;
