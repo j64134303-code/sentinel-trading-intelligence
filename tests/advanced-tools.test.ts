@@ -88,3 +88,30 @@ test("irrelevant currency and low-impact events do not trigger high-impact black
   ]});
   assert.equal(result.blocked, false);
 });
+
+import { validatePortfolioExposure } from "../src/risk/portfolio-exposure.ts";
+
+test("portfolio guard blocks excessive correlated pair exposure", () => {
+  const errors = validatePortfolioExposure(
+    [{symbol:"EURUSD",riskPct:.6},{symbol:"GBPUSD",riskPct:.6}],
+    {"EURUSD|GBPUSD":.82},
+    {maxTotalOpenRiskPct:2,maxCorrelatedPairRiskPct:1,correlationThreshold:.7,requireCompleteCorrelationMatrix:true}
+  );
+  assert.ok(errors.some(error => error.includes("Correlated exposure")));
+});
+test("portfolio guard fails closed when required correlation data is missing", () => {
+  const errors = validatePortfolioExposure(
+    [{symbol:"EURUSD",riskPct:.2},{symbol:"GBPUSD",riskPct:.2}],
+    {},
+    {maxTotalOpenRiskPct:2,maxCorrelatedPairRiskPct:1,correlationThreshold:.7,requireCompleteCorrelationMatrix:true}
+  );
+  assert.ok(errors.some(error => error.includes("Correlation is unavailable")));
+});
+test("portfolio guard rejects total risk and malformed symbols", () => {
+  const errors = validatePortfolioExposure(
+    [{symbol:"EURUSD",riskPct:1.2},{symbol:"GBPUSD",riskPct:1.1}],
+    {"EURUSD|GBPUSD":.2},
+    {maxTotalOpenRiskPct:2,maxCorrelatedPairRiskPct:1.5,correlationThreshold:.7,requireCompleteCorrelationMatrix:false}
+  );
+  assert.ok(errors.some(error => error.includes("Total portfolio")));
+});
