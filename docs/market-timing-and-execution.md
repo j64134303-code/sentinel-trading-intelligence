@@ -2,7 +2,7 @@
 
 Sentinel separates *market observation*, *opportunity qualification*, *execution planning* and *order authorisation*. A signal is not an order.
 
-## When to trade
+The adaptive regime classifier in `src/market/adaptive-regime.ts` requires an explicit policy for each trading system and timeframe. It validates chronological OHLCV history and combines ATR-normalised EMA separation, path efficiency and relative volatility percentile. It reports trend direction separately and keeps uncertain states transitional/unknown. Thresholds must be calibrated on training data and frozen before held-out tests.\n\n## When to trade
 
 The opportunity window checks fresh independent sources, source divergence, session state, regime suitability, volatility range, event risk, liquidity, spread, expected move after round-trip fees/funding/slippage, model agreement, reward/risk, strategy lifecycle and out-of-sample/forward evidence. It returns BLOCK for malformed or stale evidence, WAIT for a weak or unsuitable opportunity, and ELIGIBLE_FOR_REVIEW only when the complete evidence passes. This is not a prediction guarantee or an execution approval.
 
@@ -17,7 +17,7 @@ System-specific evidence is mandatory:
 
 ## Execution planning
 
-The planner refuses stale quotes, wide spreads, excessive slippage, inadequate visible depth and venues without bounded-price order support. It can propose passive limit, aggressive limit or marketable IOC limit styles based on urgency. It never proposes an unbounded market order as a fallback. The result has `allowedToSubmit: false`; the existing order safety gate and future durable gateway remain mandatory.
+The planner refuses stale or internally inconsistent quotes, wide spreads, excessive slippage, inadequate visible depth, excessive depth participation, invalid lot increments and venues without bounded-price order support. Buy limits round down and sell limits round up so tick rounding does not make the limit more aggressive than the requested cap. Resting GTC proposals include a mandatory maximum resting time/cancel deadline. It can propose passive limit, aggressive limit or marketable IOC limit styles based on urgency. It never proposes an unbounded market order as a fallback. The result has `allowedToSubmit: false`; the existing order safety gate and future durable gateway remain mandatory.
 
 Execution costs and depth estimates are only as reliable as the venue data and calibrated models supplied. Real adapters must model queue position, hidden liquidity, partial fills, latency, market impact, fees, funding, borrow, taxes, auction rules, price bands, tick/lot sizes and venue-specific time-in-force semantics. No simulated fill should be treated as a live fill.
 
