@@ -18,7 +18,7 @@ export interface ExecutionPlan {
 export function planExecution(e:ExecutionEvidence,p:ExecutionPolicy):ExecutionPlan{
  const reasons:string[]=[];
  const out=(style:ExecutionStyle,price:number|null=null,tif:ExecutionPlan["timeInForce"]="NONE"):ExecutionPlan=>({
-  style,limitPrice:price,timeInForce,reduceOnly:e?.intent==="REDUCE_ONLY",
+  style,limitPrice:price,timeInForce:tif,reduceOnly:e?.intent==="REDUCE_ONLY",
   cancelAfterMs:tif==="GTC"&&Number.isFinite(p?.maxRestingMs)?p.maxRestingMs:null,
   reasons,allowedToSubmit:false
  });
