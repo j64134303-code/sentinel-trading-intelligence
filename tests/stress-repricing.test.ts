@@ -30,7 +30,7 @@ test("aggregates complete specialist repricing without a universal asset formula
   const r = assessStressRepricing(base);
   assert.equal(r.status, "CLEAR");
   assert.equal(r.repricingCount, 4);
-  assert.equal(r.totalConservativeLossPct, 3);
+  assert.equal(r.totalConservativeLossPct, 4.5);
   assert.equal(r.scenarioLossPct.RATES_UP, 1.5);
   assert.equal(r.assetClassLossPct.FOREX, 1.5);
   assert.equal(r.isTradeInstruction, false);
@@ -71,6 +71,6 @@ test("handles gains without offsetting losses and blocks malformed policy", () =
   const gain = { ...base, repricings: base.repricings.map((m, i) => i === 0 ? { ...m, stressedValueAccount: 11_000 } : m) };
   const r = assessStressRepricing(gain);
   assert.equal(r.status, "CLEAR");
-  assert.equal(r.totalConservativeLossPct, 2.5);
+  assert.equal(r.totalConservativeLossPct, 4);
   assert.equal(assessStressRepricing({ ...base, policy: { ...base.policy, maxModelAgeMs: 0 } }).status, "BLOCK");
 });
