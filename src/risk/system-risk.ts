@@ -41,9 +41,14 @@ export interface SystemRiskEvidence {
  crypto?:{venueHealthy:boolean; withdrawalsHealthy:boolean; fundingRatePct:number; liquidationBufferPct:number; custodyRiskScore:number; contractRiskVerified:boolean};
  bitcoin?:{issuanceAndHalvingDataCurrent:boolean; networkHealthScore:number; hashrateTrendHealthy:boolean; minerFlowRiskScore:number; spotPerpBasisPct:number; exchangeConcentrationPct:number};
  stocks?:{venueOpen:boolean; tradingHalted:boolean; corporateActionsCurrent:boolean; earningsBlackout:boolean; borrowVerified:boolean};
+ etf?:{venueOpen:boolean;tradingHalted:boolean;navPremiumDiscountPct:number;trackingDifferencePct:number;holdingsCurrent:boolean;creationRedemptionHealthy:boolean;underlyingLiquidityScore:number};
+ index?:{venueOpen:boolean;volatilityHalted:boolean;advanceDeclineRatio:number;constituentBreadthPct:number;topConstituentConcentrationPct:number;cashFuturesBasisPct:number};
+ metals?:{sessionOpen:boolean;realYieldDataCurrent:boolean;centralBankDemandKnown:boolean;spotFuturesBasisPct:number;contractVerified:boolean;deliveryKnown:boolean};
  derivatives?:{contractVerified:boolean; expiryKnown:boolean; settlementKnown:boolean; marginStressPct:number};
+ futures?:{contractVerified:boolean;expiryKnown:boolean;firstNoticeDateKnown:boolean;settlementKnown:boolean;deliveryEligible:boolean;openInterest:number;rollDays:number;variationMarginStressPct:number};
+ options?:{contractVerified:boolean;expiryKnown:boolean;settlementKnown:boolean;exerciseStyleKnown:boolean;assignmentRiskKnown:boolean;impliedVolatilityPct:number;liquidityScore:number;maxLossKnown:boolean;marginStressPct:number};
  bonds?:{issuerCreditVerified:boolean; durationStressPct:number; settlementKnown:boolean};
- commodity?:{inventoryCurrent:boolean; deliveryKnown:boolean; expiryKnown:boolean; weatherOrSupplyShock:boolean};
+ commodity?:{inventoryCurrent:boolean; deliveryKnown:boolean; expiryKnown:boolean; weatherOrSupplyShock:boolean; weatherDataCurrent?:boolean; cropReportCurrent?:boolean; seasonalityYears?:number; productionDisruptionScore?:number};
 }
 export interface SystemRiskAssessment {
  system:TradingSystem;
