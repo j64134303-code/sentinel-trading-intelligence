@@ -95,3 +95,8 @@ The portfolio layer also includes a pairwise correlation estimator that uses exa
 
 
 Portfolio accounting includes OPEN positions, PENDING orders and UNKNOWN broker outcomes. An uncertain order is fully counted against risk until reconciliation proves its final state. Every included leg must supply currency/factor exposure and the same complete named stress-scenario set; a missing scenario is not silently treated as zero loss.
+
+
+### Instrument-specific stress repricing
+
+The portfolio stress repricing aggregator now requires complete, fresh position-by-scenario marks from specialist pricing adapters, validates instrument/scenario/model identity and input fingerprints, checks base marks against reconciled position values, and conservatively aggregates losses by scenario, asset class and position without using gains to offset losses. It deliberately does not pretend that one formula correctly prices every asset class. Specialist pricing models, authenticated evidence, independent verification and calibration remain production requirements. A CLEAR result is not a trade instruction.
