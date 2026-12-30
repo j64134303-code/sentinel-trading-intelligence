@@ -115,3 +115,26 @@ test("portfolio guard rejects total risk and malformed symbols", () => {
   );
   assert.ok(errors.some(error => error.includes("Total portfolio")));
 });
+
+test("structure identifies equal-high liquidity and a bearish sweep", () => {
+  const bars: Candle[] = Array.from({length:9},(_,i)=>({
+    time:1_800_000_000_000+i*60_000,open:100,high:102,low:99,close:100.5
+  }));
+  bars[2] = {...bars[2],high:105};
+  bars[5] = {...bars[5],high:105.02};
+  bars[8] = {...bars[8],open:104.8,high:106,low:103.5,close:104.5};
+  const result = assessStructure(bars,8);
+  assert.ok(result.equalHighLiquidity.length > 0);
+  assert.equal(result.bearishLiquiditySweep,true);
+  assert.ok((result.sweptHighLevel ?? 0) > 105);
+});
+test("multi-timeframe analysis rejects stale and malformed bars", () => {
+  const stale = assessMultiTimeframe([{timeframe:"H1",candles}],{now:candles.at(-1)!.time+10_000_000,maxLatestBarAgeMs:60_000});
+  assert.equal(stale.alignment,"INSUFFICIENT");
+  assert.ok(stale.reasons.some(reason=>reason.includes("stale")));
+  const malformedBars=[...candles];
+  malformedBars[10]={...malformedBars[10],high:malformedBars[10].low-1};
+  const malformed=assessMultiTimeframe([{timeframe:"H1",candles:malformedBars}]);
+  assert.equal(malformed.alignment,"INSUFFICIENT");
+  assert.ok(malformed.reasons.some(reason=>reason.includes("invalid high")));
+});
