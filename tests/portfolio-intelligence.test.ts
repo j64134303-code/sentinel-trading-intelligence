@@ -9,7 +9,7 @@ const policy = {
   maxAssetClassNotionalPct: 200,
   maxSectorNotionalPct: 150,
   maxVenueNotionalPct: 200,
-  maxCurrencyNetExposurePct: 100,
+  maxCurrencyNetExposurePct: 200,
   maxCurrencyGrossExposurePct: 250,
   maxCorrelatedPairRiskPct: 1,
   correlationThreshold: 0.7,
