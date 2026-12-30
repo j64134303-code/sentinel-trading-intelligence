@@ -7,7 +7,7 @@ const policy = {
   maxGrossNotionalToEquity: 3,
   maxSingleSymbolNotionalPct: 100,
   maxAssetClassNotionalPct: 200,
-  maxSectorNotionalPct: 150,
+  maxSectorNotionalPct: 200,
   maxVenueNotionalPct: 200,
   maxCurrencyNetExposurePct: 200,
   maxCurrencyGrossExposurePct: 250,
