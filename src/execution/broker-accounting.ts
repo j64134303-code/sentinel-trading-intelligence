@@ -96,9 +96,8 @@ export function applyAcceptedBrokerEvent(state:AccountingState,event:BrokerEvent
       const order=orders[id];
       if (!order || order.brokerOrderId!==event.brokerOrderId) return halt(state,["Broker event references an unknown or mismatched order"]);
       if (event.type==="ORDER_ACKNOWLEDGED") {
-        if (order.status!=="ACKNOWLEDGED" && order.status!=="PARTIALLY_FILLED") {
-          if (order.filledQuantity!==0 || order.status!=="ACKNOWLEDGED") orders[id]={...order,status:"ACKNOWLEDGED"};
-        }
+        if (order.status==="CANCELLED" || order.status==="REJECTED" || order.status==="FILLED") return halt(state,["Acknowledgement conflicts with terminal order state"]);
+        if (order.status!=="PARTIALLY_FILLED") orders[id]={...order,status:"ACKNOWLEDGED"};
       } else if (event.type==="PARTIAL_FILL" || event.type==="FILL") {
         if (order.status==="CANCELLED" || order.status==="REJECTED" || order.status==="FILLED") return halt(state,["Fill received after terminal order state"]);
         if (event.instrument!==order.instrument || event.currency!==order.currency || !validNumber(event.quantity??NaN) || !validNumber(event.price??NaN)) return halt(state,["Fill instrument, currency or numeric values mismatch"]);
