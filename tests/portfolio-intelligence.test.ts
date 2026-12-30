@@ -121,6 +121,7 @@ test("pending and unreconciled orders remain fully counted in portfolio risk",()
  const pending={...positions[0],positionId:"pending-1",symbol:"USDJPY",state:"PENDING" as const,riskAmountAccount:80,notionalAccount:5_000};
  const unknown={...positions[1],positionId:"unknown-1",symbol:"AUDUSD",state:"UNKNOWN" as const,riskAmountAccount:90,notionalAccount:4_000};
  const correlations=[
+  base.correlations[0],
   {...base.correlations[0],symbolB:"USDJPY",correlation:.1},
   {...base.correlations[0],symbolA:"EURUSD",symbolB:"AUDUSD",correlation:.2},
   {...base.correlations[0],symbolA:"GBPUSD",symbolB:"USDJPY",correlation:.1},
