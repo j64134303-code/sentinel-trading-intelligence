@@ -1,4 +1,4 @@
-import { TradingSystem, type SystemRiskAssessment } from "../risk/system-risk.ts";
+import type { TradingSystem, SystemRiskAssessment } from "../risk/system-risk.ts";
 import { recordRiskControl, type RiskControlStore } from "./risk-control-state.ts";
 
 const systems:readonly TradingSystem[]=["FOREX","BINARY_OPTIONS","SPORTS_BETTING","CRYPTO","SHARES_STOCKS","ETF","INDEX","PRECIOUS_METALS","ENERGY","AGRICULTURE","BONDS","FUTURES","OPTIONS"];
