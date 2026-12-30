@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {assessTradeHorizon,type TradeHorizonEvidence,type TradeHorizonPolicy} from "../src/market/trade-horizon.ts";
+const policy:TradeHorizonPolicy={maxSignalAgeMs:3000,maxFeedLatencyMs:1000,maxExecutionLatencyMs:2000,maxRoundTripCostToMoveRatio:0.25,minimumNetEdgeBps:0.5,minimumIndependentSources:2,minimumBars:100};
+const evidence=(seconds:number,system:TradeHorizonEvidence["system"]="FOREX"):TradeHorizonEvidence=>({system,symbol:"EURUSD",analysisTimeframe:"1m",holdingPeriodSeconds:seconds,observedAt:10000,now:11000,feedLatencyMs:250,executionLatencyMs:500,expectedMoveBps:12,roundTripCostBps:1.5,estimatedSlippageBps:0.5,independentSources:3,marketOpen:true,venueSupportsDuration:true,strategyValidatedForHorizon:true,...(system==="BINARY_OPTIONS"?{binaryExpirySeconds:seconds}:{})});
+test("supports one, four, five and ten minute holding horizons",()=>{for(const s of [60,240,300,600]){const r=assessTradeHorizon(evidence(s),policy);assert.equal(r.verdict,"ELIGIBLE_FOR_REVIEW");assert.equal(r.holdingPeriodSeconds,s);}});
+test("distinguishes analysis candle timeframe from holding duration",()=>{const r=assessTradeHorizon({...evidence(60),analysisTimeframe:"5m"},policy);assert.equal(r.verdict,"WAIT");assert.ok(r.reasons.some(x=>x.includes("one-minute execution-analysis")));});
+test("short horizons reject stale signals, slow feeds and slow execution",()=>{assert.equal(assessTradeHorizon({...evidence(60),observedAt:1},policy).verdict,"WAIT");assert.equal(assessTradeHorizon({...evidence(60),feedLatencyMs:1500},policy).verdict,"WAIT");assert.equal(assessTradeHorizon({...evidence(60),executionLatencyMs:2500},policy).verdict,"WAIT");});
+test("short horizons reject unvalidated strategies and poor cost economics",()=>{assert.equal(assessTradeHorizon({...evidence(60),strategyValidatedForHorizon:false},policy).verdict,"WAIT");assert.equal(assessTradeHorizon({...evidence(60),expectedMoveBps:2},policy).verdict,"WAIT");});
+test("binary expiry must match the requested duration exactly",()=>{assert.equal(assessTradeHorizon({...evidence(60,"BINARY_OPTIONS"),binaryExpirySeconds:300},policy).verdict,"WAIT");});
+test("no horizon assessment authorises order submission",()=>{assert.equal(assessTradeHorizon(evidence(300),policy).orderSubmitted,false);});
