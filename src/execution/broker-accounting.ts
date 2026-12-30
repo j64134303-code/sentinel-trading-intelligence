@@ -43,6 +43,7 @@ export interface AccountingState {
   positions: readonly AccountingPosition[];
   cash: readonly AccountingCash[];
   fees: readonly {eventId:string;clientOrderId:string;amountMinor:number;currency:string}[];
+  realisedPnl: readonly {eventId:string;instrument:string;amount:number;currency:string}[];
   appliedEventIds: Readonly<Record<string,string>>;
   halted: boolean;
   haltReasons: readonly string[];
@@ -90,6 +91,7 @@ export function applyAcceptedBrokerEvent(state:AccountingState,event:BrokerEvent
   let positions=[...state.positions];
   let cash=[...state.cash];
   let fees=[...state.fees];
+  let realisedPnl=[...state.realisedPnl];
   try {
     if (event.type==="ORDER_ACKNOWLEDGED" || event.type==="PARTIAL_FILL" || event.type==="FILL" || event.type==="CANCELLED" || event.type==="REJECTED" || event.type==="FEE_CHARGED") {
       const id=event.clientOrderId??"";
@@ -121,6 +123,8 @@ export function applyAcceptedBrokerEvent(state:AccountingState,event:BrokerEvent
           } else {
             const closed=Math.min(old.quantity,quantity);
             const pnl=(price-old.averagePrice)*closed*(old.side==="LONG"?1:-1);
+            if (!validNumber(pnl)) return halt(state,["Realised P&L overflow"]);
+            realisedPnl.push({eventId:event.eventId,instrument:order.instrument,amount:pnl,currency:order.currency});
             const remaining=old.quantity-closed, incoming=quantity-closed;
             if (remaining>1e-10 && incoming>1e-10) return halt(state,["Position flip in one fill requires explicit close/open accounting"]);
             if (remaining>1e-10) positions[index]={...old,quantity:remaining,realisedPnl:old.realisedPnl+pnl};
@@ -145,5 +149,5 @@ export function applyAcceptedBrokerEvent(state:AccountingState,event:BrokerEvent
   } catch (error) {
     return halt(state,[error instanceof Error?error.message:"Accounting projection failed"]);
   }
-  return {accepted:true,duplicate:false,state:{...state,lastSequence:event.sequence,orders,fills,positions,cash,fees,appliedEventIds:{...state.appliedEventIds,[event.eventId]:fingerprint}},reasons:[]};
+  return {accepted:true,duplicate:false,state:{...state,lastSequence:event.sequence,orders,fills,positions,cash,fees,realisedPnl,appliedEventIds:{...state.appliedEventIds,[event.eventId]:fingerprint}},reasons:[]};
 }
