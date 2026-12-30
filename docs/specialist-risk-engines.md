@@ -9,10 +9,14 @@ Sentinel has distinct system-specific risk assessments. All systems share the ce
 | Sports betting | Authorised operator and jurisdiction, verified event/odds, suspended-market state, event integrity, stake cap |
 | Crypto | Exchange health, withdrawals, funding, liquidation buffer, custody/counterparty and token-contract risk; Bitcoin additionally requires issuance/halving freshness, network health/hash-rate, miner-flow risk, spot/perpetual basis and exchange concentration |
 | Shares/stocks | Exchange session, trading halts, corporate actions, earnings blackout, borrow availability |
-| ETFs/indexes | Session/halts and corporate-action or constituent/basket evidence |
-| Metals/energy/agriculture | Contract expiry/delivery, inventory/crop/weather/supply shocks |
+| ETFs | Venue/halts, NAV premium/discount, tracking difference, current holdings, creation/redemption health and underlying liquidity |
+| Indexes | Venue/volatility halts, advance-decline ratio, constituent breadth/concentration and cash/futures basis |
+| Precious metals | Session, current real-yield data, central-bank demand, spot/futures basis and verified contract/delivery |
+| Energy | Current inventory/weather, supply disruption, expiry and delivery constraints |
+| Agriculture | Current crop/weather/inventory reports, seasonal history, expiry and delivery constraints |
 | Bonds | Issuer credit, duration stress and settlement |
-| Futures/options | Contract terms, expiry, settlement and margin stress |
+| Futures | Contract, expiry, first-notice date, settlement, delivery eligibility, open interest, roll schedule and variation-margin stress |
+| Options | Contract, expiry, settlement, exercise style, assignment risk, implied volatility, liquidity, maximum loss and margin stress |
 
 Every assessment fails closed on missing, malformed, stale or out-of-range evidence and reports missing specialist evidence explicitly. Bitcoin is treated as a crypto instrument with additional Bitcoin-only checks; it is not reduced to a generic crypto profile. A local system failure pauses that system; account loss/drawdown or unreliable global state halts all new exposure. These modules do not place bets or trades.
 
