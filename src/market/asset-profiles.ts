@@ -37,7 +37,8 @@ export type StrategyFamily =
   | "FUNDAMENTAL"
   | "MOMENTUM"
   | "VOLATILITY"
-  | "EVENT_DRIVEN";
+  | "EVENT_DRIVEN"
+  | "SEASONAL";
 
 export interface AssetClassProfile {
   assetClass: AssetClass;
@@ -92,7 +93,7 @@ const profiles: Record<AssetClass, AssetClassProfile> = {
     assetClass: "AGRICULTURE", marketHours: "CONTRACT_DEFINED",
     primaryDrivers: ["weather", "crop reports", "seasonality", "inventories", "trade policy", "transport and logistics"],
     requiredFeatures: ["EXPIRY_AND_ROLL_SCHEDULE", "TERM_STRUCTURE_AND_CURVE", "DELIVERY_AND_SETTLEMENT", "LIQUIDITY_AND_SPREAD"],
-    preferredStrategyFamilies: ["SEASONAL", "TREND_FOLLOWING", "RELATIVE_VALUE", "EVENT_DRIVEN"].filter(x => x !== "SEASONAL") as StrategyFamily[],
+    preferredStrategyFamilies: ["SEASONAL", "TREND_FOLLOWING", "RELATIVE_VALUE", "EVENT_DRIVEN"],
     mandatoryCostInputs: ["spread", "commission", "slippage", "contract multiplier", "roll cost", "delivery/settlement cost"],
     specialRiskControls: ["crop-calendar and weather shock monitoring", "expiry and delivery blocks", "seasonality validation across independent years", "limit moves and thin liquidity"],
     defaultLeverageCeiling: 1, liveExecutionEnabled: false
