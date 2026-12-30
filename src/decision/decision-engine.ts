@@ -2,6 +2,7 @@ import { DEFAULT_LIMITS, type Decision, type DecisionInput, type DirectionEviden
 import { validateSnapshot } from "../market/data-quality.ts";
 import { riskGuardian } from "../risk/risk-guardian.ts";
 import { analyzeMarketThreats, threatDecision } from "../market/threat-analysis.ts";
+import { assessEventRisk } from "../market/event-risk.ts";
 
 function ratio(e: DirectionEvidence, marketPrice: number): number | null {
   const risk = Math.abs(marketPrice - e.stopPrice);
@@ -14,6 +15,10 @@ export function decide(input: DecisionInput): Decision {
   const limits = input.limits ?? DEFAULT_LIMITS;
   const dataErrors = validateSnapshot(input.snapshot, input.now, limits);
   if (dataErrors.length) return { contractVersion: "1.0", verdict: "BLOCK", reasons: dataErrors, orderSubmitted: false };
+  if (input.eventCalendar) {
+    const calendar = assessEventRisk({ ...input.eventCalendar, now: input.now });
+    if (calendar.blocked) return { contractVersion: "1.0", verdict: "WAIT", reasons: calendar.reasons, orderSubmitted: false };
+  }
   const threats = analyzeMarketThreats(input.snapshot, input.now);
   const threatStatus = threatDecision(threats);
   if (threatStatus === "HALT") return { contractVersion: "1.0", verdict: "HALT", reasons: threats.map(t => t.message), orderSubmitted: false };
