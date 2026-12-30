@@ -105,3 +105,8 @@ The portfolio stress repricing aggregator now requires complete, fresh position-
 ### Strategy performance evidence
 
 A trade-ledger performance module now reports gross and net P&L after recorded costs, return, equity-curve drawdown, win rate with a Wilson interval, expectancy, average win/loss, profit factor, payoff ratio, per-trade Sharpe/Sortino diagnostics and optional same-window benchmark excess return. Invalid chronology, duplicate IDs, inconsistent P&L, negative costs and malformed benchmark evidence fail closed; insufficient samples are INCONCLUSIVE, not PASS. The ratios are explicitly not annualized because trade holding periods may differ. This is descriptive evidence only and does not allocate capital or authorize execution.
+
+
+### Trade outcome safety response
+
+A post-trade safety monitor compares the strategy's predicted direction with the realized market return and closed net P&L. A wrong prediction/loss raises a review alert; repeated errors or a loss beyond the configured planned-risk multiple quarantine that strategy; invalid market data, unknown broker state or a hard account drawdown breach triggers a global halt response and broker reconciliation requirement. It never revenge-trades or automatically reverses a position. The module emits a safety disposition only; downstream persistent kill-switch enforcement, broker reconciliation and human-approved emergency position management must be integrated and verified before production.
