@@ -15,7 +15,7 @@ export function validateSystemRiskPolicy(policy:SystemRiskPolicy):string[]{
  const expected: Array<keyof SystemRiskPolicy>=["maxSingleExposurePct","maxDailyLossPct","maxDrawdownPct","maxConsecutiveLosses","maxLeverage","maxSpreadPct","maxSlippagePct","minLiquidityScore","maxEventRiskScore","maxFundingRatePct","minLiquidationBufferPct","minPayoutRatio","minExpirySeconds","maxStakePct","maxCorrelationExposurePct"];
  if(expected.some(k=>!required.includes(k))||fields.length!==expected.length)reasons.push("Risk policy fields are missing or unexpected");
  for(const [key,value] of fields){if(typeof value!=="number"||!Number.isFinite(value))reasons.push(key+" must be finite");}
- const p=policy as Record<string,number>;
+ const p=policy as unknown as Record<string,number>;
  const ranges:Record<string,[number,number]>={maxSingleExposurePct:[0.0001,100],maxDailyLossPct:[0.0001,100],maxDrawdownPct:[0.0001,100],maxConsecutiveLosses:[1,100],maxLeverage:[1,1000],maxSpreadPct:[0,100],maxSlippagePct:[0,100],minLiquidityScore:[0,100],maxEventRiskScore:[0,100],maxFundingRatePct:[0,100],minLiquidationBufferPct:[0,1000],minPayoutRatio:[0,100],minExpirySeconds:[1,31536000],maxStakePct:[0.0001,100],maxCorrelationExposurePct:[0.0001,100]};
  for(const [key,[min,max]] of Object.entries(ranges)){const v=p[key];if(!Number.isFinite(v)||v<min||v>max)reasons.push(key+" is outside its permitted range");}
  if(Number.isFinite(p.maxConsecutiveLosses)&&!Number.isInteger(p.maxConsecutiveLosses))reasons.push("maxConsecutiveLosses must be an integer");
