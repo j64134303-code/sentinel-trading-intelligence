@@ -60,6 +60,10 @@ A payment-intent lifecycle supports M-Pesa and bank rails in Kenyan shillings. I
 This is deliberately not a wallet or custody system. Sentinel does not hold customer money, initiate a live transfer, or make a balance available based on a screenshot, SMS, browser redirect or unverified callback. The intended production design is to route deposits to a properly authorised broker/regulated payment partner and withdrawals back to a verified account owned by the same customer. Live M-Pesa Daraja and bank integrations, provider credentials, callback signature/authentication, KYC/AML, sanctions screening, safeguarding, chargebacks, fees, limits, reconciliation feeds and legal/compliance approval are not connected yet.
 
 
+### Full-spectrum market timeframes
+
+Multi-timeframe analysis accepts minute, hourly, daily, weekly, monthly and yearly candle series. Holding-period assessment distinguishes 1, 4, 5 and 10 minutes, other intraday durations, hourly, daily, weekly, monthly, yearly and custom multi-year durations. Strategies must pass validation for the exact timeframe and holding period; a timeframe label alone never qualifies a trade. Monthly/yearly bars require calendar-aware data adapters, and long-horizon models must account for financing, gaps, corporate actions, contract rolls and changing macro regimes. These capabilities remain analysis gates, not live execution authorisation.
+
 ### Multi-market forecasting and product eligibility
 
 The forecast ensemble accepts outputs from independent model groups only when the symbol and horizon match, forecasts are fresh, calibration history meets the minimum sample threshold and historical Brier error is within policy. Excessive disagreement produces NO_EDGE; weak confidence produces NO_EDGE; insufficient independent evidence produces UNAVAILABLE. Outputs explicitly are not trade instructions. This is an aggregation and safety framework, not a trained predictive model or a live forecast feed. Model research, point-in-time datasets, out-of-sample calibration, drift monitoring and asset-specific validation remain required.
