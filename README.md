@@ -199,3 +199,8 @@ A provider-neutral broker snapshot reconciliation core now compares authenticate
 ### Ordered broker event integrity
 
 Sentinel now validates authenticated broker event streams for acknowledgements, partial/full fills, cancellations, rejections, fees and referenced account adjustments. It enforces broker/account identity, contiguous sequence numbers, event chronology, freshness and idempotent replay handling. Conflicting replay, sequence gaps or malformed events halt stream acceptance. A PostgreSQL schema for durable per-account cursors and append-only raw event records is included in `migrations/002_sentinel_broker_events.sql`. The TypeScript gate is not yet connected to a production transactional store or a broker adapter, and it does not yet reduce events into live accounting balances/positions. See [broker event stream](docs/broker-event-stream.md).
+
+
+### Broker event accounting projection
+
+A deterministic broker-event accounting reducer now projects accepted acknowledgements, partial/full fills, cancellations, rejections, fees and referenced cash adjustments into internal order, fill, position, realised-P&L and currency-cash records. Exact replay is idempotent; conflicting replay, unknown orders, overfills, invalid transitions, currency mismatches and unsupported position adjustments halt the projection. This is a pure in-memory projection and is not yet wired to the transactional PostgreSQL event store or any live broker. Initial position arithmetic is limited to linear same-currency instruments; contract multipliers, FX conversion, inverse contracts, options, futures settlement, corporate actions and venue-specific netting require specialist adapters. See [broker event accounting](docs/broker-event-accounting.md).
