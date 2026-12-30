@@ -7,12 +7,12 @@ const evidence:MacroCrossMarketEvidence={
  symbol:"XAUUSD",assetClass:"PRECIOUS_METAL",horizonSeconds:86_400,now,observedAt:now-1000,maxAgeMs:60_000,modelVersion:"macro-v1",currentRegimeId:"RISK_OFF",
  requiredFactors:["REAL_YIELDS","US_DOLLAR"],
  observations:[
-  {factor:"REAL_YIELDS",zScore:-1.2,previousZScore:-1,observedAt:now-1000,sourceGroups:["rates-a","rates-b"]},
-  {factor:"US_DOLLAR",zScore:-0.5,previousZScore:-0.4,observedAt:now-1000,sourceGroups:["fx-a","fx-b"]}
+  {factor:"REAL_YIELDS",vintageId:"rates-2026-12-30-a",zScore:-1.2,previousZScore:-1,observedAt:now-1000,sourceGroups:["rates-a","rates-b"]},
+  {factor:"US_DOLLAR",vintageId:"fx-2026-12-30-a",zScore:-0.5,previousZScore:-0.4,observedAt:now-1000,sourceGroups:["fx-a","fx-b"]}
  ],
  exposures:[
-  {factor:"REAL_YIELDS",betaBpsPerSigma:18,previousBetaBpsPerSigma:17,calibrationSamples:500,calibratedAt:now-1000,validatedThrough:now-1000,regimeId:"RISK_OFF"},
-  {factor:"US_DOLLAR",betaBpsPerSigma:-12,previousBetaBpsPerSigma:-11,calibrationSamples:500,calibratedAt:now-1000,validatedThrough:now-1000,regimeId:"RISK_OFF"}
+  {factor:"REAL_YIELDS",symbol:"XAUUSD",assetClass:"PRECIOUS_METAL",horizonSeconds:86_400,modelVersion:"macro-v1",calibrationGroupId:"xauusd-d1-joint-v1",betaBpsPerSigma:18,previousBetaBpsPerSigma:17,calibrationSamples:500,calibratedAt:now-1000,validatedThrough:now-1000,regimeId:"RISK_OFF"},
+  {factor:"US_DOLLAR",symbol:"XAUUSD",assetClass:"PRECIOUS_METAL",horizonSeconds:86_400,modelVersion:"macro-v1",calibrationGroupId:"xauusd-d1-joint-v1",betaBpsPerSigma:-12,previousBetaBpsPerSigma:-11,calibrationSamples:500,calibratedAt:now-1000,validatedThrough:now-1000,regimeId:"RISK_OFF"}
  ],
  scenarios:[{id:"rates-and-dollar-shock",factorShocks:{REAL_YIELDS:2,US_DOLLAR:1}}]
 };
