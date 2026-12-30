@@ -95,7 +95,8 @@ export function assessMacroCrossMarket(e:MacroCrossMarketEvidence,p:MacroCrossMa
  for(const o of e.observations){
   if(!o||!knownFactors.includes(o.factor)||observationMap.has(o.factor)||!finite(o.zScore)||!finite(o.previousZScore)||Math.abs(o.zScore)>p.maxFactorAbsZScore||!finite(o.observedAt)||o.observedAt>e.now||e.now-o.observedAt>Math.min(e.maxAgeMs,p.maxAgeMs)||!Array.isArray(o.sourceGroups)||o.sourceGroups.some((x:unknown)=>typeof x!=="string"||!x.trim())||new Set(o.sourceGroups).size!==o.sourceGroups.length)return blocked(e,[{severity:"BLOCK",code:"FACTOR_OBSERVATION_INVALID",message:"A factor observation is duplicated, stale, extreme, malformed or has invalid source provenance"}]);
   if(new Set(o.sourceGroups).size<p.minIndependentSourceGroups)return blocked(e,[{severity:"BLOCK",code:"FACTOR_SOURCE_INDEPENDENCE",message:`Insufficient independent source groups for ${o.factor}`}]);
-  if(Math.abs(o.zScore-o.previousZScore)>p.maxFactorChangeZScore)findings.push({severity:"CAUTION",code:"MACRO_SHOCK_DISLOCATION",message:`The ${o.factor} shock changed unusually quickly; verify the release, market repricing and execution conditions`});\n  observationMap.set(o.factor,o);
+  if(Math.abs(o.zScore-o.previousZScore)>p.maxFactorChangeZScore)findings.push({severity:"CAUTION",code:"MACRO_SHOCK_DISLOCATION",message:`The ${o.factor} shock changed unusually quickly; verify the release, market repricing and execution conditions`});
+  observationMap.set(o.factor,o);
  }
  const required=new Set<MacroFactor>();
  for(const factor of e.requiredFactors){if(!knownFactors.includes(factor)||required.has(factor))return blocked(e,[{severity:"BLOCK",code:"REQUIRED_FACTOR_INVALID",message:"Required macro factors contain an unsupported or duplicate factor"}]);required.add(factor);}
@@ -138,5 +139,7 @@ export function assessMacroCrossMarket(e:MacroCrossMarketEvidence,p:MacroCrossMa
  if(confidence<p.minimumConfidence)findings.push({severity:"CAUTION",code:"MACRO_SIGNAL_CONFLICT",message:"Macro factors offset one another or evidence coverage is weak; directional confidence is low"});
  if(contributions.length===0)findings.push({severity:"CAUTION",code:"NO_MACRO_EXPOSURE",message:"No calibrated macro factor contribution is available"});
  const directionalBias:MacroCrossMarketAssessment["directionalBias"]=total>0?"POSITIVE":total<0?"NEGATIVE":"NEUTRAL";
- const status=findings.length?"CAUTION":"READY";\n const worstScenarioReturnBps=scenarios.length?Math.min(...scenarios.map(x=>x.estimatedReturnBps)):null;\n return {status,symbol:e.symbol,assetClass:e.assetClass,horizonSeconds:e.horizonSeconds,estimatedMacroReturnBps:total,directionalBias,confidence,regimeInstability,factorContributions:contributions,scenarios,worstScenarioReturnBps,findings,readyForOpportunityReview:!findings.some(x=>x.severity==="BLOCK"),orderAuthorised:false};
+ const status=findings.length?"CAUTION":"READY";
+ const worstScenarioReturnBps=scenarios.length?Math.min(...scenarios.map(x=>x.estimatedReturnBps)):null;
+ return {status,symbol:e.symbol,assetClass:e.assetClass,horizonSeconds:e.horizonSeconds,estimatedMacroReturnBps:total,directionalBias,confidence,regimeInstability,factorContributions:contributions,scenarios,worstScenarioReturnBps,findings,readyForOpportunityReview:!findings.some(x=>x.severity==="BLOCK"),orderAuthorised:false};
 }
