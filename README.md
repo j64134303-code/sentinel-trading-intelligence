@@ -122,3 +122,14 @@ A fail-closed order safety gate now checks the global kill switch, strategy quar
 Forex, binary options, sports betting, crypto, shares/stocks, ETFs, indexes, precious metals, energy, agriculture, bonds, futures and options now have separate evidence requirements and system-specific risk checks. These specialist checks sit below shared account-level loss and drawdown limits. Missing/stale evidence fails closed; a local failure pauses the affected system, while account-level loss or unsafe global state triggers a global halt. Binary-option and betting checks include provider/jurisdiction verification, maximum-loss or stake caps, payout/odds integrity and market/event status.
 
 A versioned risk-control event contract supports global halts, per-system pauses, strategy quarantines and independently approved resume/clear operations. Specialist assessments can now record their disposition into this shared control state. The included in-memory adapter is test-only, not durable production storage. A production transactional database adapter, immutable audit, authenticated operator approval, notification delivery and mandatory broker-gateway enforcement remain to be implemented and verified. No trading or betting execution is enabled.
+
+
+### Adaptive market study and execution intelligence
+
+System- and timeframe-specific regime analysis is available in `src/market/adaptive-regime.ts`. It combines ATR-normalised trend separation, path efficiency and relative volatility; unknown or transitional conditions are not forced into a trade. Strategy selection compares only candidates approved for the exact system/regime/timeframe and checks out-of-sample evidence, forward deterioration, calibration, costs and correlation. Market opportunity screening evaluates data freshness, independent sources, sessions, liquidity, event risk, net edge and reward/risk.
+
+The bounded execution planner validates quote consistency, lot steps, spread, slippage and visible depth; it proposes only bounded limit styles, uses conservative tick rounding, and assigns a maximum resting duration to GTC plans. These modules are not connected to a broker and always leave order submission disabled.
+
+### Governed specialist risk policies
+
+Risk policy validation requires a separate approved policy for each trading system. Missing, expired, malformed or overlapping active policies halt assessment; there is no Forex/default fallback. The governed specialist assessment records the policy version and approval reference used. The current resolver is a pure application-layer component: production still requires durable protected storage, authenticated approval, cryptographic provenance, audit history and exclusive gateway enforcement.
