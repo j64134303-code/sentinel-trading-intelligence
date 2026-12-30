@@ -4,6 +4,7 @@ import { calculatePositionSize } from "../src/risk/position-sizing.ts";
 import { transitionOrder, maySubmitOrder } from "../src/execution/order-state.ts";
 import { canPromoteStrategy } from "../src/strategy/registry.ts";
 import { assessMultiTimeframe } from "../src/market/multi-timeframe.ts";
+import { assessStructure } from "../src/market/structure.ts";
 import type { Candle } from "../src/contracts/trading.ts";
 
 const candles: Candle[] = Array.from({length:40}, (_,i) => {
@@ -40,4 +41,13 @@ test("strategy cannot jump straight to approved", () => {
 test("multi-timeframe assessment rejects duplicate timeframe", () => {
   const result = assessMultiTimeframe([{timeframe:"H1",candles},{timeframe:"H1",candles}]);
   assert.equal(result.alignment, "INSUFFICIENT");
+});
+test("unknown broker order requires an explicit reconciled outcome", () => {
+  assert.throws(() => transitionOrder("UNKNOWN", "ACK" as never));
+  assert.equal(transitionOrder("UNKNOWN", "RECONCILE_PARTIAL_FILL"), "PARTIALLY_FILLED");
+  assert.equal(transitionOrder("UNKNOWN", "RECONCILE_FILL"), "FILLED");
+  assert.equal(transitionOrder("UNKNOWN", "RECONCILE_CANCEL"), "CANCELLED");
+});
+test("insufficient swing history is unconfirmed, not a range", () => {
+  assert.equal(assessStructure(candles).trend, "UNCONFIRMED");
 });
