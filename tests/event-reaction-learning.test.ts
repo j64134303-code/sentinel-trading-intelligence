@@ -4,7 +4,7 @@ import {assessEventReaction,type EventReactionEvidence,type EventReactionPolicy,
 const now=1_800_000_000_000;
 const policy:EventReactionPolicy={maxAgeMs:365*86_400_000,maxSamples:200,minimumTrainingSamples:10,minimumValidationSamples:8,validationFraction:0.25,minimumDirectionalAccuracy:0.6,maximumOosMaeToBaselineRatio:0.9,maximumAbsoluteSurpriseZScore:4,minimumIndependentSourceGroups:2};
 function makeSamples(n=40,noise=0):EventReactionSample[]{
- return Array.from({length:n},(_,i)=>{const z=(i%9-4)/2;const ret=8*z+noise*Math.sin(i*3.1);const releaseAt=now-(n-i)*3_600_000;return {eventId:"event-"+i,category:"INFLATION",importance:"HIGH",symbol:"EURUSD",assetClass:"FOREX",horizonSeconds:300,reactionWindowSeconds:900,releaseAt,availableAt:releaseAt,windowEndAt:releaseAt+900_000,surpriseZScore:z,forwardReturnBps:ret,roundTripCostBps:0.5,sourceGroups:["vendor-a","vendor-b"],vintageId:"v-"+i};});
+ return Array.from({length:n},(_,i)=>{const z=(i%9-4)/2;const ret=8*z+noise*Math.sin(i*3.1);const releaseAt=now-(n-i)*3_600_000;return {eventId:"event-"+i,category:"INFLATION",importance:"HIGH",symbol:"EURUSD",assetClass:"FOREX",horizonSeconds:300,reactionWindowSeconds:900,releaseAt,availableAt:releaseAt+900_000,windowEndAt:releaseAt+900_000,surpriseZScore:z,forwardReturnBps:ret,roundTripCostBps:0.5,sourceGroups:["vendor-a","vendor-b"],vintageId:"v-"+i};});
 }
 const evidence=(samples=makeSamples()):EventReactionEvidence=>({symbol:"EURUSD",assetClass:"FOREX",category:"INFLATION",horizonSeconds:300,reactionWindowSeconds:900,modelVersion:"reaction-v1",now,observedAt:now-1000,maxAgeMs:365*86_400_000,samples});
 test("learns an exact instrument and horizon reaction and validates only on later samples",()=>{
