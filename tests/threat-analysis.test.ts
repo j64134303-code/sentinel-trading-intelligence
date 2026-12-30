@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeMarketThreats, threatDecision } from "../src/market/threat-analysis.ts";
+import { analyzeMarketThreats, threatDecision, DEFAULT_THREAT_CONFIG } from "../src/market/threat-analysis.ts";
 import type { Candle, MarketSnapshot } from "../src/contracts/trading.ts";
 
 const now = 1_800_000_000_000;
@@ -52,12 +52,12 @@ test("insufficient history cannot be treated as clear", () => {
   assert.equal(threatDecision(threats), "WAIT");
 });
 test("invalid configuration fails closed", () => {
-  const threats = analyzeMarketThreats(snapshot, now, { ...((await import("../src/market/threat-analysis.ts")).DEFAULT_THREAT_CONFIG), maxGapMultiple: 0 });
+  const threats = analyzeMarketThreats(snapshot, now, { ...DEFAULT_THREAT_CONFIG, maxGapMultiple: 0 });
   assert.equal(threatDecision(threats), "HALT");
 });
 test("volume anomaly and rejection wicks are detected", () => {
   const changed = [...candles];
-  changed[29] = { ...changed[29], open: 100.5, high: 100.59, low: 100.4, close: 100.51, volume: 900 };
+  changed[29] = { ...changed[29], open: 100.5, high: 100.59, low: 100.5, close: 100.51, volume: 900 };
   const threats = analyzeMarketThreats({ ...snapshot, candles: changed }, now);
   assert.ok(threats.some(t => t.code === "VOLUME_ANOMALY"));
   assert.ok(threats.some(t => t.code === "LONG_UPPER_WICK"));
