@@ -31,7 +31,8 @@ test("under-sampled, stale and unstable factor sensitivities are not trusted",()
  assert.equal(shifted.status,"CAUTION");assert.equal(shifted.regimeInstability,true);
 });
 test("extreme out-of-model shocks block, while rapid but plausible repricing is flagged for review",()=>{
- assert.equal(assessMacroCrossMarket({...evidence,observations:[{...evidence.observations[0],zScore:8},evidence.observations[1]]},policy).status,"BLOCK");\n const fast=assessMacroCrossMarket({...evidence,observations:[{...evidence.observations[0],zScore:2.5},evidence.observations[1]]},policy);assert.equal(fast.status,"CAUTION");assert.equal(fast.findings[0].code,"MACRO_SHOCK_DISLOCATION");
+ assert.equal(assessMacroCrossMarket({...evidence,observations:[{...evidence.observations[0],zScore:8},evidence.observations[1]]},policy).status,"BLOCK");
+ const fast=assessMacroCrossMarket({...evidence,observations:[{...evidence.observations[0],zScore:2.5},evidence.observations[1]]},policy);assert.equal(fast.status,"CAUTION");assert.equal(fast.findings[0].code,"MACRO_SHOCK_DISLOCATION");
  assert.equal(assessMacroCrossMarket({...evidence,scenarios:[{id:"bad",factorShocks:{REAL_YIELDS:99}}]},policy).status,"BLOCK");
 });
 test("conflicting factor contributions reduce confidence rather than invent certainty",()=>{
