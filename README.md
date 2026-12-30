@@ -92,3 +92,6 @@ This layer consumes correlation and stress estimates; it does not calculate corr
 
 
 The portfolio layer also includes a pairwise correlation estimator that uses exact shared timestamps only. It never forward-fills or interpolates missing returns, and rejects stale/future/duplicate/non-finite observations, insufficient overlap, zero-variance series and oversized histories. Signed macro-factor net and gross exposures (such as rates, equity beta, duration and volatility) are also aggregated independently from currency exposures. These estimates remain inputs to a risk veto, not predictions or trade signals.
+
+
+Portfolio accounting includes OPEN positions, PENDING orders and UNKNOWN broker outcomes. An uncertain order is fully counted against risk until reconciliation proves its final state. Every included leg must supply currency/factor exposure and the same complete named stress-scenario set; a missing scenario is not silently treated as zero loss.
