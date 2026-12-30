@@ -100,3 +100,19 @@ export function assessMacroGuardedOpportunity(
  const verdict=!identityMatches||macro.status==="BLOCK"||base.verdict==="BLOCK"?"BLOCK":base.verdict==="WAIT"||macro.status==="CAUTION"?"WAIT":"ELIGIBLE_FOR_REVIEW";
  return {...base,verdict,reasons:[...base.reasons,...(!identityMatches?["Macro evidence symbol, asset class or holding horizon does not match the guarded opportunity"]:[]),...macro.findings.map(x=>x.message)],macro,orderSubmitted:false};
 }
+
+import {assessEventIntelligence,type EventIntelligenceEvidence,type EventIntelligencePolicy} from "./event-intelligence.ts";
+
+/** Adds event risk to the existing opportunity gates; event data can only veto or withhold review. */
+export function assessEventProtectedOpportunity(
+ base:Pick<HorizonGuardedOpportunityResult,"verdict"|"reasons"|"holdingPeriodSeconds"|"orderSubmitted">,
+ expectedSymbol:string,
+ expectedAssetClass:string,
+ evidence:EventIntelligenceEvidence,
+ policy:EventIntelligencePolicy
+):Pick<HorizonGuardedOpportunityResult,"verdict"|"reasons"|"holdingPeriodSeconds"|"orderSubmitted"> & {eventIntelligence:ReturnType<typeof assessEventIntelligence>} {
+ const eventIntelligence=assessEventIntelligence(evidence,policy);
+ const identityMatches=Boolean(evidence&&typeof evidence.symbol==="string"&&typeof expectedSymbol==="string"&&expectedSymbol.trim().toUpperCase()===evidence.symbol.trim().toUpperCase()&&expectedAssetClass===evidence.assetClass&&base.holdingPeriodSeconds===evidence.horizonSeconds);
+ const verdict=!identityMatches||eventIntelligence.status==="BLOCK"||base.verdict==="BLOCK"?"BLOCK":base.verdict==="WAIT"||eventIntelligence.status==="WAIT"||eventIntelligence.status==="CAUTION"?"WAIT":"ELIGIBLE_FOR_REVIEW";
+ return {...base,verdict,reasons:[...base.reasons,...(!identityMatches?["Event evidence symbol, asset class or holding horizon does not match the guarded opportunity"]:[]),...eventIntelligence.findings.map(x=>x.message)],eventIntelligence,orderSubmitted:false};
+}
