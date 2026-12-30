@@ -10,7 +10,7 @@ const evidence=(assetClass="FOREX",symbol="EURUSD",rows=samples()):EventReaction
 test("rolling-origin validation passes only when every fold and regime is stable against matched controls",()=>{
  const r=assessEventReactionWalkForward(evidence(),policy);
  assert.equal(r.status,"ROBUST",JSON.stringify(r));assert.ok(r.folds.count>=2);assert.equal(r.folds.failed,0);
- assert.ok(r.matchedControl.incrementalNetMeanBps>0);assert.equal(r.multipleTesting.bonferroniAlpha,0.0025);
+ assert.ok(r.matchedControl.incrementalNetMeanBps>0);assert.equal(r.multipleTesting.bonferroniAlpha,0.0025);assert.equal(r.multipleTesting.passed,true);assert.ok(r.multipleTesting.bonferroniAdjustedPValue<=0.05);
  assert.equal(r.orderAuthorised,false);assert.equal(r.learnedReactionIsTradeSignal,false);
 });
 test("same-time events are clustered, but a cluster cannot leak across folds or dominate history",()=>{
@@ -36,4 +36,9 @@ test("short and long horizons use the same engine without pooling identities",()
  const short=assessEventReactionWalkForward({...evidence("FOREX","EURUSD"),horizonSeconds:60},policy);
  const long=assessEventReactionWalkForward({...evidence("AGRICULTURE","CORN"),horizonSeconds:31_536_000},policy);
  assert.equal(short.identity.horizonSeconds,60);assert.equal(long.identity.horizonSeconds,31_536_000);
+});
+
+test("the same exact-identity validator covers every supported system without pooling",()=>{
+ const systems=["FOREX","BINARY_OPTIONS","SPORTS_BETTING","CRYPTO","SHARES_STOCKS","ETF","INDEX","PRECIOUS_METALS","ENERGY","AGRICULTURE","BONDS","FUTURES","OPTIONS"];
+ for(const system of systems){const r=assessEventReactionWalkForward(evidence(system,"TEST-"+system),policy);assert.equal(r.identity.assetClass,system);assert.equal(r.status,"ROBUST",system);}
 });
