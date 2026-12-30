@@ -18,7 +18,7 @@ const evidence:MacroCrossMarketEvidence={
 };
 test("macro engine combines validated cross-market factor exposures and scenarios",()=>{
  const r=assessMacroCrossMarket(evidence,policy);
- assert.equal(r.status,"READY");assert.equal(r.directionalBias,"NEGATIVE");assert.equal(r.factorContributions.length,2);assert.equal(r.scenarios.length,1);assert.equal(r.orderAuthorised,false);
+ assert.equal(r.status,"READY");assert.equal(r.directionalBias,"NEGATIVE");assert.equal(r.factorContributions.length,2);assert.equal(r.scenarios.length,1);assert.equal(r.worstScenarioReturnBps,24);assert.equal(r.orderAuthorised,false);
 });
 test("missing, stale and weakly sourced macro evidence fails closed",()=>{
  assert.equal(assessMacroCrossMarket({...evidence,observedAt:now-100_000},policy).status,"BLOCK");
@@ -30,8 +30,8 @@ test("under-sampled, stale and unstable factor sensitivities are not trusted",()
  const shifted=assessMacroCrossMarket({...evidence,exposures:[{...evidence.exposures[0],betaBpsPerSigma:40,regimeId:"OLD_REGIME"},evidence.exposures[1]]},policy);
  assert.equal(shifted.status,"CAUTION");assert.equal(shifted.regimeInstability,true);
 });
-test("large shocks and invalid stress scenarios cannot silently pass",()=>{
- assert.equal(assessMacroCrossMarket({...evidence,observations:[{...evidence.observations[0],zScore:8},evidence.observations[1]]},policy).status,"BLOCK");
+test("extreme out-of-model shocks block, while rapid but plausible repricing is flagged for review",()=>{
+ assert.equal(assessMacroCrossMarket({...evidence,observations:[{...evidence.observations[0],zScore:8},evidence.observations[1]]},policy).status,"BLOCK");\n const fast=assessMacroCrossMarket({...evidence,observations:[{...evidence.observations[0],zScore:2.5},evidence.observations[1]]},policy);assert.equal(fast.status,"CAUTION");assert.equal(fast.findings[0].code,"MACRO_SHOCK_DISLOCATION");
  assert.equal(assessMacroCrossMarket({...evidence,scenarios:[{id:"bad",factorShocks:{REAL_YIELDS:99}}]},policy).status,"BLOCK");
 });
 test("conflicting factor contributions reduce confidence rather than invent certainty",()=>{
