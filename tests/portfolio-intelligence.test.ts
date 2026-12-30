@@ -81,6 +81,9 @@ test("rejects duplicate IDs, malformed exposure and negative stress loss",()=>{
  assert.equal(assessPortfolioIntelligence({...base,positions:[{...positions[0],currencyExposureAccount:{USDX:1}}]}).status,"BLOCK");
  assert.equal(assessPortfolioIntelligence({...base,positions:[{...positions[0],factorExposureAccount:{}}]}).status,"BLOCK");
  assert.equal(assessPortfolioIntelligence({...base,positions:[{...positions[0],stressLossesAccount:{CRASH:-1}}]}).status,"BLOCK");
+ assert.equal(assessPortfolioIntelligence({...base,positions:[positions[0],{...positions[1],stressLossesAccount:{RATE_SHOCK:70}}]}).status,"BLOCK");
+ assert.equal(assessPortfolioIntelligence({...base,positions:[{...positions[0],riskAmountAccount:0}]}).status,"BLOCK");
+ assert.equal(assessPortfolioIntelligence({...base,positions:[{...positions[0],assetClass:"UNKNOWN" as never}]}).status,"BLOCK");
 });
 
 test("blocks sector, venue, currency and stress concentration",()=>{
