@@ -45,6 +45,7 @@ export interface EventIntelligencePolicy {
  postEventMsByImportance:Readonly<Record<EventImportance,number>>;
  maxSurpriseAbsZScore:number;
  maxRevisionAbsZScore:number;
+ horizonWindowMultiplier:Readonly<Record<"VERY_SHORT"|"INTRADAY"|"SWING"|"LONG",number>>;
 }
 export interface EventIntelligenceResult {
  status:"READY"|"CAUTION"|"WAIT"|"BLOCK";
@@ -61,7 +62,7 @@ function blocked(message:string,code="EVENT_EVIDENCE_INVALID"):EventIntelligence
  return {status:"BLOCK",phase:"SETTLED",relevantEvents:[],findings:[{severity:"BLOCK",code,message}],surpriseIsTradeSignal:false,orderAuthorised:false};
 }
 function validPolicy(p:EventIntelligencePolicy):boolean {
- return Boolean(p&&finite(p.maxFeedAgeMs)&&p.maxFeedAgeMs>0&&Number.isInteger(p.maxEvents)&&p.maxEvents>0&&p.maxEvents<=1000&&Number.isInteger(p.minIndependentSourceGroups)&&p.minIndependentSourceGroups>=2&&finite(p.maxSurpriseAbsZScore)&&p.maxSurpriseAbsZScore>0&&finite(p.maxRevisionAbsZScore)&&p.maxRevisionAbsZScore>0&&p.preEventMsByImportance&&p.postEventMsByImportance&&importances.every((k:EventImportance)=>finite(p.preEventMsByImportance[k])&&p.preEventMsByImportance[k]>=0&&finite(p.postEventMsByImportance[k])&&p.postEventMsByImportance[k]>=0));
+ return Boolean(p&&finite(p.maxFeedAgeMs)&&p.maxFeedAgeMs>0&&Number.isInteger(p.maxEvents)&&p.maxEvents>0&&p.maxEvents<=1000&&Number.isInteger(p.minIndependentSourceGroups)&&p.minIndependentSourceGroups>=2&&finite(p.maxSurpriseAbsZScore)&&p.maxSurpriseAbsZScore>0&&finite(p.maxRevisionAbsZScore)&&p.maxRevisionAbsZScore>0&&p.preEventMsByImportance&&p.postEventMsByImportance&&p.horizonWindowMultiplier&&["VERY_SHORT","INTRADAY","SWING","LONG"].every((k:"VERY_SHORT"|"INTRADAY"|"SWING"|"LONG")=>finite(p.horizonWindowMultiplier[k])&&p.horizonWindowMultiplier[k]>=0)&&importances.every((k:EventImportance)=>finite(p.preEventMsByImportance[k])&&p.preEventMsByImportance[k]>=0&&finite(p.postEventMsByImportance[k])&&p.postEventMsByImportance[k]>=0));
 }
 function matches(e:EventObservation,symbol:string,assetClass:string):boolean {
  const t=e.target;
@@ -78,6 +79,8 @@ function zScore(value:number|null,reference:number|null,std:number|null):number|
 export function assessEventIntelligence(e:EventIntelligenceEvidence,p:EventIntelligencePolicy):EventIntelligenceResult {
  if(!e||!validPolicy(p))return blocked("A valid event feed and bounded policy are required","INPUT_OR_POLICY_INVALID");
  if(typeof e.symbol!=="string"||!e.symbol.trim()||typeof e.assetClass!=="string"||!e.assetClass.trim()||!Number.isInteger(e.horizonSeconds)||e.horizonSeconds<=0||!finite(e.now)||!finite(e.feedObservedAt)||!finite(e.feedMaxAgeMs)||e.feedMaxAgeMs<=0||e.feedObservedAt>e.now||e.now-e.feedObservedAt>Math.min(e.feedMaxAgeMs,p.maxFeedAgeMs)||!Array.isArray(e.events)||e.events.length>p.maxEvents)return blocked("Event feed identity, freshness or size is invalid");
+ const horizonBand=e.horizonSeconds<=600?"VERY_SHORT":e.horizonSeconds<=86_400?"INTRADAY":e.horizonSeconds<=30*86_400?"SWING":"LONG";
+ const horizonMultiplier=p.horizonWindowMultiplier[horizonBand];
  const findings:EventIntelligenceResult["findings"]=[];
  const seen=new Set<string>();
  const relevant:EventIntelligenceResult["relevantEvents"]=[];
@@ -90,8 +93,8 @@ export function assessEventIntelligence(e:EventIntelligenceEvidence,p:EventIntel
   if(!matches(event,e.symbol,e.assetClass))continue;
   if(event.sourceGroups.length<p.minIndependentSourceGroups)return blocked("Relevant event lacks independently verified source groups","EVENT_SOURCE_INDEPENDENCE");
   const delta=event.scheduledAt-e.now;
-  const pre=p.preEventMsByImportance[event.importance];
-  const post=p.postEventMsByImportance[event.importance];
+  const pre=p.preEventMsByImportance[event.importance]*horizonMultiplier;
+  const post=p.postEventMsByImportance[event.importance]*horizonMultiplier;
   let phase:EventPhase=delta>pre?"SETTLED":delta>0?"PRE_EVENT":e.now<=event.scheduledAt+post?"POST_EVENT":"SETTLED";
   if(event.actual!==null&&event.scheduledAt<=e.now&&e.now<=event.scheduledAt+post)phase="POST_EVENT";
   if(delta<=pre&&delta>0)phase="PRE_EVENT";
