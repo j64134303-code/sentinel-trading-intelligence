@@ -133,3 +133,8 @@ The bounded execution planner validates quote consistency, lot steps, spread, sl
 ### Governed specialist risk policies
 
 Risk policy validation requires a separate approved policy for each trading system. Missing, expired, malformed or overlapping active policies halt assessment; there is no Forex/default fallback. The governed specialist assessment records the policy version and approval reference used. The current resolver is a pure application-layer component: production still requires durable protected storage, authenticated approval, cryptographic provenance, audit history and exclusive gateway enforcement.
+
+
+### Multi-horizon trading: 1, 4, 5 and 10 minutes
+
+Sentinel now separates analysis candle timeframe from intended holding duration/contract expiry. The horizon gate explicitly recognises 60-second, 240-second, 300-second and 600-second trades, plus other intraday and longer horizons. Short trades require one-minute analysis data, low feed/execution latency, independent sources, a strategy validated for that exact horizon, and expected movement that can cover spread, fees and slippage. Binary-option expiry must exactly match the requested duration. These are review gates only; they do not place orders or claim that every instrument/provider supports every duration.
