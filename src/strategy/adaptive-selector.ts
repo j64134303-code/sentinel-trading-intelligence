@@ -2,7 +2,7 @@ import type {TradingSystem} from "../risk/system-risk.ts";
 import type {MarketRegime} from "../contracts/trading.ts";
 export interface StrategyCandidate {
  id:string;version:string;system:TradingSystem;approved:boolean;enabled:boolean;
- supportedRegimes:MarketRegime[];supportedTimeframes:string[];
+ supportedRegimes:MarketRegime[];supportedTimeframes:string[];supportedHoldingPeriodsSeconds:number[];
  outOfSampleTrades:number;outOfSampleExpectancyR:number;profitFactor:number;
  maxDrawdownPct:number;recentForwardExpectancyR:number;calibrationScore:number;
  estimatedNetEdgeBps:number;estimatedCostBps:number;currentSignalAgreement:number;
@@ -22,7 +22,7 @@ export interface StrategySelection {
  reasons:string[];orderSubmitted:false;
 }
 const finite=(x:number)=>Number.isFinite(x);
-export function selectAdaptiveStrategy(system:TradingSystem,regime:MarketRegime,timeframe:string,candidates:StrategyCandidate[],p:StrategySelectionPolicy):StrategySelection{
+export function selectAdaptiveStrategy(system:TradingSystem,regime:MarketRegime,timeframe:string,candidates:StrategyCandidate[],p:StrategySelectionPolicy,holdingPeriodSeconds?:number):StrategySelection{
  const reasons:string[]=[];const rejected:StrategySelection["rejected"]=[];
  const done=(verdict:StrategySelection["verdict"],ranked:StrategySelection["ranked"]=[],selected:StrategySelection["selected"]=null):StrategySelection=>({verdict,selected,ranked,rejected,reasons:[...new Set(reasons)],orderSubmitted:false});
  const pv=Object.values(p);
@@ -41,7 +41,7 @@ export function selectAdaptiveStrategy(system:TradingSystem,regime:MarketRegime,
   if(!vals.every(finite)||c.lastValidatedAt>p.now||p.now-c.lastValidatedAt>p.maxValidationAgeMs||c.outOfSampleTrades<0||c.profitFactor<0||c.maxDrawdownPct<0||c.calibrationScore<0||c.calibrationScore>1||c.currentSignalAgreement<0||c.currentSignalAgreement>1||Math.abs(c.correlationToActiveStrategies)>1||c.estimatedCostBps<0){why.push("Malformed, stale or out-of-range validation evidence");}
   if(c.system!==system)why.push("Strategy belongs to a different trading system");
   if(!c.enabled||!c.approved)why.push("Strategy is not approved and enabled");
-  if(!c.supportedRegimes.includes(regime)||!c.supportedTimeframes.includes(timeframe))why.push("Current regime or timeframe is outside the strategy's tested scope");
+  if(!Array.isArray(c.supportedHoldingPeriodsSeconds)||c.supportedHoldingPeriodsSeconds.some(v=>!Number.isInteger(v)||v<60)|| (holdingPeriodSeconds!==undefined&&(!Number.isInteger(holdingPeriodSeconds)||holdingPeriodSeconds<60||!c.supportedHoldingPeriodsSeconds.includes(holdingPeriodSeconds))))why.push("Strategy is not validated for the exact requested holding period");\n  if(!c.supportedRegimes.includes(regime)||!c.supportedTimeframes.includes(timeframe))why.push("Current regime or timeframe is outside the strategy's tested scope");
   if(c.outOfSampleTrades<p.minOutOfSampleTrades||c.outOfSampleExpectancyR<=p.minExpectancyR)why.push("Insufficient or non-positive out-of-sample expectancy");
   if(c.profitFactor<p.minProfitFactor)why.push("Profit factor below policy");
   if(c.maxDrawdownPct>p.maxDrawdownPct)why.push("Historical drawdown exceeds policy");
