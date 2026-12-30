@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {assessWithApprovedSystemPolicy} from "../src/risk/guarded-system-risk.ts";
+import type {ApprovedRiskPolicyRecord} from "../src/risk/policy-registry.ts";
+const policy={maxSingleExposurePct:1,maxDailyLossPct:2,maxDrawdownPct:8,maxConsecutiveLosses:4,maxLeverage:5,maxSpreadPct:0.2,maxSlippagePct:0.1,minLiquidityScore:60,maxEventRiskScore:50,maxFundingRatePct:0.2,minLiquidationBufferPct:30,minPayoutRatio:0.8,minExpirySeconds:60,maxStakePct:0.5,maxCorrelationExposurePct:20};
+const record:ApprovedRiskPolicyRecord={system:"FOREX",version:"fx-v3",policy,effectiveAt:100,expiresAt:1000,approvedBy:"risk-committee",approvalId:"approval-003"};
+const evidence={observedAt:500,now:500,exposurePct:0.2,dailyLossPct:0.1,drawdownPct:0.2,consecutiveLosses:0,leverage:2,spreadPct:0.01,slippagePct:0.01,liquidityScore:90,eventRiskScore:10,forex:{sessionOpen:true,macroBlackout:false,weekendGapRisk:false,rolloverCostKnown:true,marginLevelPct:500}};
+test("governed assessment resolves approved policy and reports exact version",()=>{const r=assessWithApprovedSystemPolicy("FOREX",evidence,[record],500);assert.equal(r.policyVersion,"fx-v3");assert.equal(r.policyApprovalId,"approval-003");assert.equal(r.status,"CLEAR");});
+test("governed assessment halts when policy is missing, expired or ambiguous",()=>{assert.equal(assessWithApprovedSystemPolicy("FOREX",evidence,[],500).status,"HALT_ACCOUNT");assert.equal(assessWithApprovedSystemPolicy("FOREX",evidence,[record],1000).status,"HALT_ACCOUNT");assert.equal(assessWithApprovedSystemPolicy("FOREX",evidence,[record,{...record,version:"fx-v4"}],500).status,"HALT_ACCOUNT");});
+test("system risk breach remains paused under resolved policy",()=>{const r=assessWithApprovedSystemPolicy("FOREX",{...evidence,forex:{...evidence.forex,sessionOpen:false}},[record],500);assert.equal(r.status,"PAUSE_SYSTEM");assert.equal(r.permittedToExecute,false);});
