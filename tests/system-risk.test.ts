@@ -26,3 +26,39 @@ test("missing specialist evidence is reported explicitly",()=>{
  assert.equal(r.status,"PAUSE_SYSTEM");
  assert.ok(r.requiredEvidence.includes("forex specialist evidence object"));
 });
+
+
+const commonStocks={venueOpen:true,tradingHalted:false,corporateActionsCurrent:true,earningsBlackout:false,borrowVerified:true};
+test("ETF risk requires NAV, tracking, holdings, creation/redemption and underlying liquidity",()=>{
+ const etf={...base,etf:{venueOpen:true,tradingHalted:false,navPremiumDiscountPct:0.1,trackingDifferencePct:0.1,holdingsCurrent:true,creationRedemptionHealthy:true,underlyingLiquidityScore:90}};
+ assert.equal(assessSystemRisk("ETF",etf,p).status,"CLEAR");
+ assert.equal(assessSystemRisk("ETF",{...etf,etf:{...etf.etf,creationRedemptionHealthy:false}},p).status,"PAUSE_SYSTEM");
+ assert.ok(assessSystemRisk("ETF",base,p).requiredEvidence.includes("etf specialist evidence object"));
+});
+test("index risk requires breadth, concentration and cash/futures basis controls",()=>{
+ const e={...base,index:{venueOpen:true,volatilityHalted:false,advanceDeclineRatio:1.2,constituentBreadthPct:65,topConstituentConcentrationPct:10,cashFuturesBasisPct:0.02}};
+ assert.equal(assessSystemRisk("INDEX",e,p).status,"CLEAR");
+ assert.equal(assessSystemRisk("INDEX",{...e,index:{...e.index,volatilityHalted:true}},p).status,"PAUSE_SYSTEM");
+ assert.equal(assessSystemRisk("INDEX",base,p).status,"PAUSE_SYSTEM");
+});
+test("precious metals have dedicated macro and contract checks",()=>{
+ const e={...base,metals:{sessionOpen:true,realYieldDataCurrent:true,centralBankDemandKnown:true,spotFuturesBasisPct:0.02,contractVerified:true,deliveryKnown:true}};
+ assert.equal(assessSystemRisk("PRECIOUS_METALS",e,p).status,"CLEAR");
+ assert.equal(assessSystemRisk("PRECIOUS_METALS",{...e,metals:{...e.metals,realYieldDataCurrent:false}},p).status,"PAUSE_SYSTEM");
+});
+test("energy and agriculture validate their own supply and seasonal risks",()=>{
+ const energy={...base,commodity:{inventoryCurrent:true,deliveryKnown:true,expiryKnown:true,weatherOrSupplyShock:false,weatherDataCurrent:true,productionDisruptionScore:10}};
+ assert.equal(assessSystemRisk("ENERGY",energy,p).status,"CLEAR");
+ assert.equal(assessSystemRisk("ENERGY",{...energy,commodity:{...energy.commodity,weatherOrSupplyShock:true}},p).status,"PAUSE_SYSTEM");
+ const agriculture={...base,commodity:{inventoryCurrent:true,deliveryKnown:true,expiryKnown:true,weatherOrSupplyShock:false,weatherDataCurrent:true,cropReportCurrent:true,seasonalityYears:10}};
+ assert.equal(assessSystemRisk("AGRICULTURE",agriculture,p).status,"CLEAR");
+ assert.equal(assessSystemRisk("AGRICULTURE",{...agriculture,commodity:{...agriculture.commodity,seasonalityYears:2}},p).status,"PAUSE_SYSTEM");
+});
+test("futures first notice and delivery and options assignment/max-loss are independent controls",()=>{
+ const futures={...base,futures:{contractVerified:true,expiryKnown:true,firstNoticeDateKnown:true,settlementKnown:true,deliveryEligible:true,openInterest:10000,rollDays:20,variationMarginStressPct:10}};
+ assert.equal(assessSystemRisk("FUTURES",futures,p).status,"CLEAR");
+ assert.equal(assessSystemRisk("FUTURES",{...futures,futures:{...futures.futures,firstNoticeDateKnown:false}},p).status,"PAUSE_SYSTEM");
+ const options={...base,options:{contractVerified:true,expiryKnown:true,settlementKnown:true,exerciseStyleKnown:true,assignmentRiskKnown:true,impliedVolatilityPct:25,liquidityScore:90,maxLossKnown:true,marginStressPct:10}};
+ assert.equal(assessSystemRisk("OPTIONS",options,p).status,"CLEAR");
+ assert.equal(assessSystemRisk("OPTIONS",{...options,options:{...options.options,assignmentRiskKnown:false}},p).status,"PAUSE_SYSTEM");
+});
