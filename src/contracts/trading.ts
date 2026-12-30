@@ -81,6 +81,7 @@ export const DEFAULT_LIMITS: RiskLimits = {
 
 export interface DecisionInput {
   now: number;
+  eventCalendar?: { relevantCurrencies: string[]; events: Array<{ id: string; name: string; currency: string; impact: "LOW" | "MEDIUM" | "HIGH"; scheduledAt: number }>; blackoutBeforeMs: number; blackoutAfterMs: number };
   snapshot: MarketSnapshot;
   account: AccountRisk;
   long?: DirectionEvidence;
