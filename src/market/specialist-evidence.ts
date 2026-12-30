@@ -2,7 +2,7 @@ import type {AssetClass} from "./instruments.ts";
 
 export type EvidenceSeverity="INFO"|"CAUTION"|"BLOCK";
 export interface EvidenceFinding {code:string;severity:EvidenceSeverity;message:string}
-export interface EvidenceEnvelope {symbol:string;observedAt:number;now:number;maxAgeMs:number;sourceGroups:string[]}
+export interface EvidenceEnvelope {symbol:string;observedAt:number;now:number;maxAgeMs:number;sourceGroups:string[];eventRiskScore?:number;volatilityDislocationPct?:number}
 export type SpecialistMarketEvidence =
  | {assetClass:"FOREX";baseCurrency:string;quoteCurrency:string;centralBankRateDifferentialPct:number;nextRelevantEventAt?:number;rolloverCostKnown:boolean;sessionLiquidityScore:number;currencyExposureKnown:boolean}
  | {assetClass:"CRYPTO";venueHealthy:boolean;withdrawalsHealthy:boolean;spotPerpBasisPct:number;fundingRatePct:number;orderBookDepthUsd:number;onChainActivityScore:number;tokenUnlockRiskScore:number;contractAndNetworkVerified:boolean;custodyConcentrationPct:number}
@@ -28,19 +28,23 @@ export function assessSpecialistMarketEvidence(envelope:EvidenceEnvelope,e:Speci
  const caution=(code:string,message:string)=>add(code,"CAUTION",message);
  const base=envelope&&typeof envelope.symbol==="string"&&envelope.symbol.trim()&&finite(envelope.observedAt,envelope.now,envelope.maxAgeMs)&&envelope.maxAgeMs>0&&envelope.observedAt<=envelope.now&&envelope.now-envelope.observedAt<=envelope.maxAgeMs;
  if(!base)block("INVALID_OR_STALE_ENVELOPE","Evidence identity, timestamp or freshness is invalid");
+ if(envelope&&p&&Number.isFinite(envelope.now-envelope.observedAt)&&envelope.now-envelope.observedAt>p.maxAgeMs)block("POLICY_FRESHNESS_EXCEEDED","Evidence exceeds the specialist policy freshness limit");
+ if(envelope?.eventRiskScore!==undefined&&(!Number.isFinite(envelope.eventRiskScore)||envelope.eventRiskScore<0||envelope.eventRiskScore>100||envelope.eventRiskScore>(p?.maxEventRiskScore??0)))block("EVENT_RISK_EXCEEDED","Market event risk exceeds policy or is invalid");
+ if(envelope?.volatilityDislocationPct!==undefined&&(!Number.isFinite(envelope.volatilityDislocationPct)||envelope.volatilityDislocationPct<0||envelope.volatilityDislocationPct>(p?.maxVolatilityDislocationPct??0)))caution("VOLATILITY_DISLOCATION","Volatility is unusually dislocated from its reference regime");
  const groups=Array.isArray(envelope?.sourceGroups)?envelope.sourceGroups.filter(x=>typeof x==="string"&&x.trim()):[];
  if(new Set(groups).size!==groups.length)block("DUPLICATE_SOURCE_GROUP","Duplicate source groups cannot count as independent confirmation");
  if(!p||!finite(p.minimumSourceGroups,p.maxAgeMs,p.maxEventRiskScore,p.maxConcentrationPct,p.maxVolatilityDislocationPct,p.minimumLiquidityScore)||p.minimumSourceGroups<1||p.maxAgeMs<=0||p.maxEventRiskScore<0||p.maxEventRiskScore>100||p.maxConcentrationPct<0||p.maxConcentrationPct>100||p.maxVolatilityDislocationPct<0||p.minimumLiquidityScore<0||p.minimumLiquidityScore>100)block("INVALID_POLICY","Specialist evidence policy is invalid");
  if(groups.length<(p?.minimumSourceGroups??1))block("INSUFFICIENT_INDEPENDENT_GROUPS","Independent evidence groups are insufficient");
- if(!e||!envelope||e.assetClass!==undefined&&e.assetClass!==e.assetClass)block("INVALID_SPECIALIST_EVIDENCE","Specialist evidence is missing");
+ if(!e||!envelope)block("INVALID_SPECIALIST_EVIDENCE","Specialist evidence is missing");
  if(e&&envelope){
   const n=(...xs:number[])=>{if(!finite(...xs))block("NON_FINITE_DOMAIN_EVIDENCE","One or more specialist market measurements are not finite");};
   switch(e.assetClass){
    case "FOREX":
     n(e.centralBankRateDifferentialPct,e.sessionLiquidityScore);if(!/^[A-Z]{3}$/.test(e.baseCurrency)||!/^[A-Z]{3}$/.test(e.quoteCurrency)||e.baseCurrency===e.quoteCurrency)block("INVALID_CURRENCY_PAIR","Forex base and quote currencies are invalid");
     if(!e.rolloverCostKnown||!e.currencyExposureKnown)block("MISSING_FX_COST_OR_EXPOSURE","Rollover cost and currency exposure must be known");
+    if(!score(e.sessionLiquidityScore)||(e.sessionLiquidityScore<(p?.minimumLiquidityScore??0)))caution("FX_LIQUIDITY_BELOW_POLICY","Forex session liquidity is below policy");
     if(!score(e.sessionLiquidityScore))block("INVALID_SESSION_LIQUIDITY","Forex session liquidity score is invalid");
-    if(e.nextRelevantEventAt!==undefined&&(!Number.isFinite(e.nextRelevantEventAt)||Math.abs(e.nextRelevantEventAt-e.now)<0))block("INVALID_EVENT_TIME","Forex event timestamp is invalid");
+    if(e.nextRelevantEventAt!==undefined&&(!Number.isFinite(e.nextRelevantEventAt)||e.nextRelevantEventAt<0))block("INVALID_EVENT_TIME","Forex event timestamp is invalid");
     break;
    case "CRYPTO":
     n(e.spotPerpBasisPct,e.fundingRatePct,e.orderBookDepthUsd,e.onChainActivityScore,e.tokenUnlockRiskScore,e.custodyConcentrationPct);
@@ -51,6 +55,7 @@ export function assessSpecialistMarketEvidence(envelope:EvidenceEnvelope,e:Speci
    case "PRECIOUS_METAL":
     n(e.realYieldChangeBps,e.usdStrengthScore,e.spotFuturesBasisBps,e.sessionLiquidityScore);
     if(!e.centralBankDemandKnown||!score(e.sessionLiquidityScore))block("METAL_MACRO_OR_LIQUIDITY_MISSING","Central-bank demand or session liquidity evidence is missing");
+    if(e.sessionLiquidityScore<(p?.minimumLiquidityScore??0))caution("METAL_LIQUIDITY_BELOW_POLICY","Metal session liquidity is below policy");
     break;
    case "ENERGY":
     n(e.inventorySurprisePct,e.productionDisruptionScore,e.weatherSupplyRiskScore,e.curveFrontBackSpread);
@@ -85,7 +90,7 @@ export function assessSpecialistMarketEvidence(envelope:EvidenceEnvelope,e:Speci
    case "FUTURE":
     n(e.basisBps,e.openInterest,e.rollDays,e.variationMarginStressPct);
     if(e.openInterest<=0||e.rollDays<0||!e.deliveryEligible)block("FUTURE_ROLL_OR_DELIVERY_RISK","Futures open interest, roll or delivery eligibility is unsafe");
-    if(e.firstNoticeDate!==undefined&&(!Number.isFinite(e.firstNoticeDate)||e.firstNoticeDate<=envelope.now))caution("FIRST_NOTICE_APPROACHING","First notice date is invalid or has passed");
+    if(e.firstNoticeDate!==undefined&&(!Number.isFinite(e.firstNoticeDate)||e.firstNoticeDate<=envelope.now))block("FIRST_NOTICE_DATE_INVALID","First notice date is invalid or has passed");
     break;
    case "OPTION":
     n(e.impliedVolatilityPct,e.realisedVolatilityPct,e.ivPercentile,e.putCallSkew,e.delta,e.gamma,e.vega,e.theta,e.daysToExpiry);
