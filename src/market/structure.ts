@@ -36,7 +36,7 @@ export function assessStructure(candles: Candle[], toleranceBps = 8): StructureA
   const equal = (items: SwingPoint[]) => items.filter((p, i) => items.slice(0, i).some(old => old.price > 0 && Math.abs(p.price - old.price) / old.price * 10_000 <= toleranceBps)).map(p => p.price);
   return {
     swings,
-    trend: bullish ? "BULLISH" : bearish ? "BEARISH" : "RANGE",
+    trend: bullish ? "BULLISH" : bearish ? "BEARISH" : h1 && h2 && l1 && l2 ? "RANGE" : "UNCONFIRMED",
     latestSwingHigh: h1?.price,
     latestSwingLow: l1?.price,
     equalHighLiquidity: equal(highs),
