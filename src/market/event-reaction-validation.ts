@@ -29,12 +29,14 @@ const finite=(x:number)=>Number.isFinite(x);
 const mean=(xs:number[])=>xs.reduce((a,b)=>a+b,0)/xs.length;
 function signTestTail(positive:number,total:number):number{
  if(total<=0)return 1;
- const logs:number[]=[];
- for(let k=positive;k<=total;k++){
-  let logChoose=0;for(let j=1;j<=k;j++)logChoose+=Math.log(total-j+1)-Math.log(j);
-  logs.push(logChoose-total*Math.log(2));
+ let logChoose=0;for(let j=1;j<=Math.min(positive,total-positive);j++)logChoose+=Math.log(total-j+1)-Math.log(j);
+ let logProbability=logChoose-total*Math.log(2),peak=logProbability,sum=1;
+ for(let k=positive;k<total;k++){
+  logProbability+=Math.log(total-k)-Math.log(k+1);
+  if(logProbability>peak){sum=sum*Math.exp(peak-logProbability)+1;peak=logProbability;}
+  else sum+=Math.exp(logProbability-peak);
  }
- const peak=Math.max(...logs);return Math.min(1,Math.exp(peak)*logs.reduce((sum,x)=>sum+Math.exp(x-peak),0));
+ return Math.min(1,Math.exp(peak)*sum);
 }
 function fit(xs:readonly EventReactionFoldSample[]):{a:number;b:number}|null{
  const mx=mean(xs.map(x=>x.surpriseZScore)),my=mean(xs.map(x=>x.forwardReturnBps));
@@ -62,9 +64,9 @@ export function assessEventReactionWalkForward(e:EventReactionWalkForwardEvidenc
   }
   if(previousCluster&&x.clusterId!==previousCluster)closedClusters.add(previousCluster);ids.add(x.eventId);clusterCounts.set(x.clusterId,(clusterCounts.get(x.clusterId)??0)+1);previousEnd=Math.max(previousEnd,x.releaseAt+identity.reactionWindowSeconds*1000);previousCluster=x.clusterId;
  }
- if(xs.some(x=>x.releaseAt+identity.reactionWindowSeconds*1000>e.now)||xs.length===0){findings.push("A reaction window is incomplete or unavailable at assessment time");return result("REJECTED",zeroFolds,[],zeroClusters,zeroControl,{rawAlpha:p.familywiseAlpha,bonferroniAlpha:p.familywiseAlpha/p.numberOfHypotheses,hypotheses:p.numberOfHypotheses});}
+ if(xs.some(x=>x.releaseAt+identity.reactionWindowSeconds*1000>e.now)||xs.length===0){findings.push("A reaction window is incomplete or unavailable at assessment time");return result("REJECTED",zeroFolds,[],zeroClusters,zeroControl,{rawAlpha:p.familywiseAlpha,bonferroniAlpha:p.familywiseAlpha/p.numberOfHypotheses,hypotheses:p.numberOfHypotheses,clusterPositiveCount:0,clusterCount:0,oneSidedSignTestPValue:1,bonferroniAdjustedPValue:1,passed:false});}
  const largest=Math.max(...clusterCounts.values()),clusterShare=largest/xs.length,clusterInfo={count:clusterCounts.size,largestShare:clusterShare};
- if(clusterShare>p.maximumClusterShare){findings.push("One simultaneous-event cluster dominates the sample; independent evidence is insufficient");return result("INCONCLUSIVE",zeroFolds,[],clusterInfo,zeroControl,{rawAlpha:p.familywiseAlpha,bonferroniAlpha:p.familywiseAlpha/p.numberOfHypotheses,hypotheses:p.numberOfHypotheses});}
+ if(clusterShare>p.maximumClusterShare){findings.push("One simultaneous-event cluster dominates the sample; independent evidence is insufficient");return result("INCONCLUSIVE",zeroFolds,[],clusterInfo,zeroControl,{rawAlpha:p.familywiseAlpha,bonferroniAlpha:p.familywiseAlpha/p.numberOfHypotheses,hypotheses:p.numberOfHypotheses,clusterPositiveCount:0,clusterCount:0,oneSidedSignTestPValue:1,bonferroniAdjustedPValue:1,passed:false});}
  const folds:{count:number;passed:number;failed:number}={count:0,passed:0,failed:0};
  let start=p.minimumTrainingSamples;
  while(start+p.validationWindowSamples<=xs.length&&folds.count<p.maximumFolds){
@@ -82,7 +84,7 @@ export function assessEventReactionWalkForward(e:EventReactionWalkForwardEvidenc
   folds.count++;if(pass)folds.passed++;else{folds.failed++;findings.push("A later rolling fold failed direction or matched-control net-effect thresholds");}
   start+=p.validationWindowSamples;
  }
- if(folds.count<p.minimumFolds){findings.push("Insufficient non-overlapping rolling-origin folds");return result("INCONCLUSIVE",folds,[],clusterInfo,zeroControl,{rawAlpha:p.familywiseAlpha,bonferroniAlpha:p.familywiseAlpha/p.numberOfHypotheses,hypotheses:p.numberOfHypotheses});}
+ if(folds.count<p.minimumFolds){findings.push("Insufficient non-overlapping rolling-origin folds");return result("INCONCLUSIVE",folds,[],clusterInfo,zeroControl,{rawAlpha:p.familywiseAlpha,bonferroniAlpha:p.familywiseAlpha/p.numberOfHypotheses,hypotheses:p.numberOfHypotheses,clusterPositiveCount:0,clusterCount:0,oneSidedSignTestPValue:1,bonferroniAdjustedPValue:1,passed:false});}
  const regimeMap=new Map<string,EventReactionFoldSample[]>();for(const x of xs){const a=regimeMap.get(x.regimeId)??[];a.push(x);regimeMap.set(x.regimeId,a);}
  const regimes:EventReactionWalkForwardResult["regimes"]=[];
  for(const [id,group] of regimeMap){
