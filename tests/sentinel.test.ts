@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DEFAULT_LIMITS } from "../src/contracts/trading.ts";
+import { validateCandles, validateSnapshot } from "../src/market/data-quality.ts";
+import { ema, atr, rsi } from "../src/market/indicators.ts";
+import { decide } from "../src/decision/decision-engine.ts";
+import type { Candle, DecisionInput, MarketSnapshot } from "../src/contracts/trading.ts";
+
+const now = 1_800_000_000_000;
+const candles: Candle[] = Array.from({ length: 40 }, (_, i) => {
+  const close = 100 + i * 0.1;
+  return { time: now - 40_000 + i * 1_000, open: close - 0.03, high: close + 0.1, low: close - 0.1, close, volume: 100 };
+});
+const snapshot: MarketSnapshot = {
+  symbol: "EURUSD", observedAt: now,
+  candles,
+  sources: [
+    { id: "feed-a", bid: 103.89, ask: 103.91, observedAt: now },
+    { id: "feed-b", bid: 103.89, ask: 103.91, observedAt: now }
+  ],
+  spreadBps: 1, eventRisk: 0.1
+};
+const account = { equity: 10_000, freeMargin: 8_000, dailyDrawdownPct: 0.2, aggregateOpenRiskPct: 0, openPositions: 0, proposedRiskPct: 0.25 };
+const base: DecisionInput = { now, snapshot, account };
+const goodLong = {
+  side: "LONG" as const, trendConfirmed: true, structureConfirmed: true, momentumConfirmed: true,
+  trapRisk: 0.05, falseBreakoutRisk: 0.05, entryQualityRisk: 0.1,
+  stopPrice: 103, targetPrice: 106, rationale: ["Trend and structure align"]
+};
+
+test("qualified long is accepted for consideration but never submitted", () => {
+  const result = decide({ ...base, long: goodLong });
+  assert.equal(result.verdict, "LONG");
+  assert.equal(result.orderSubmitted, false);
+  assert.ok((result.rewardRisk ?? 0) >= 2);
+});
+test("stale market snapshot is blocked", () => {
+  const stale = { ...snapshot, observedAt: now - 60_000 };
+  assert.equal(decide({ ...base, snapshot: stale, long: goodLong }).verdict, "BLOCK");
+});
+test("one price source is blocked", () => {
+  const one = { ...snapshot, sources: [snapshot.sources[0]] };
+  assert.equal(decide({ ...base, snapshot: one, long: goodLong }).verdict, "BLOCK");
+});
+test("conflicting long and short setups wait", () => {
+  const short = { ...goodLong, side: "SHORT" as const, stopPrice: 104.5, targetPrice: 100 };
+  assert.equal(decide({ ...base, long: goodLong, short }).verdict, "WAIT");
+});
+test("daily drawdown threshold halts", () => {
+  assert.equal(decide({ ...base, account: { ...account, dailyDrawdownPct: 2 }, long: goodLong }).verdict, "HALT");
+});
+test("poor entry quality waits", () => {
+  assert.equal(decide({ ...base, long: { ...goodLong, entryQualityRisk: 0.9 } }).verdict, "WAIT");
+});
+test("aggregate risk breach halts", () => {
+  assert.equal(decide({ ...base, account: { ...account, aggregateOpenRiskPct: 1.4 }, long: goodLong }).verdict, "HALT");
+});
+test("duplicate candle timestamps are rejected", () => {
+  const duplicated = [...candles.slice(0, 2), { ...candles[1] }];
+  assert.ok(validateCandles(duplicated).some(x => x.includes("timestamps")));
+});
+test("malformed OHLC is rejected", () => {
+  const malformed = [...candles];
+  malformed[3] = { ...malformed[3], high: malformed[3].low - 1 };
+  assert.ok(validateCandles(malformed).some(x => x.includes("invalid high")));
+});
+test("EMA, ATR and RSI return finite values on valid series", () => {
+  assert.ok(Number.isFinite(ema(candles.map(c => c.close), 10)));
+  assert.ok(Number.isFinite(atr(candles, 14)));
+  assert.ok(Number.isFinite(rsi(candles.map(c => c.close), 14)));
+});
+test("price source disagreement is blocked", () => {
+  const divergent = { ...snapshot, sources: [snapshot.sources[0], { ...snapshot.sources[1], bid: 104.5, ask: 104.52 }] };
+  assert.ok(validateSnapshot(divergent, now, DEFAULT_LIMITS).some(x => x.includes("disagree")));
+});
+test("bad stop placement cannot pass", () => {
+  assert.equal(decide({ ...base, long: { ...goodLong, stopPrice: 104 } }).verdict, "WAIT");
+});
