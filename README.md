@@ -194,3 +194,8 @@ A server-side feed intake boundary now verifies provider-authenticated messages 
 ### Fail-closed broker account reconciliation
 
 A provider-neutral broker snapshot reconciliation core now compares authenticated account snapshots against Sentinel's expected balances, equity, margin, positions and order/fill state. It detects stale or replayed snapshots, identity mismatches, external/manual broker positions and orders, missing internal records, quantity/status/fill differences and cash or margin discrepancies. Unknown order outcomes remain fully risk-counted and block reconciliation until explicitly resolved. Even a successful reconciliation never authorises new exposure; broker connectivity, durable event sequencing, adapter authentication and live order submission remain unconnected and disabled. See [broker reconciliation](docs/broker-reconciliation.md).
+
+
+### Ordered broker event integrity
+
+Sentinel now validates authenticated broker event streams for acknowledgements, partial/full fills, cancellations, rejections, fees and referenced account adjustments. It enforces broker/account identity, contiguous sequence numbers, event chronology, freshness and idempotent replay handling. Conflicting replay, sequence gaps or malformed events halt stream acceptance. A PostgreSQL schema for durable per-account cursors and append-only raw event records is included in `migrations/002_sentinel_broker_events.sql`. The TypeScript gate is not yet connected to a production transactional store or a broker adapter, and it does not yet reduce events into live accounting balances/positions. See [broker event stream](docs/broker-event-stream.md).
