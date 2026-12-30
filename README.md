@@ -142,3 +142,7 @@ Risk policy validation requires a separate approved policy for each trading syst
 ### Multi-horizon trading: 1, 4, 5 and 10 minutes
 
 Sentinel now separates analysis candle timeframe from intended holding duration/contract expiry. The horizon gate explicitly recognises 60-second, 240-second, 300-second and 600-second trades, plus other intraday and longer horizons. Short trades require one-minute analysis data, low feed/execution latency, independent sources, a strategy validated for that exact horizon, and expected movement that can cover spread, fees and slippage. Binary-option expiry must exactly match the requested duration. These are review gates only; they do not place orders or claim that every instrument/provider supports every duration.
+
+### Competitive benchmarking and weakness prevention
+
+A cross-ecosystem benchmark now compares Forex expert-advisor platforms, cross-asset quantitative engines, crypto connector frameworks, exchange APIs, equity/crypto paper-trading APIs, options risk references, binary-option risks and sports-betting automation. It records what Sentinel should learn, where assumptions commonly fail, and the evidence required to verify safeguards. See [the competitive benchmark and weakness register](docs/competitive-benchmark-and-weakness-register.md). This is an engineering comparison, not proof Sentinel outperforms any competitor; independent matched net-of-cost testing is required.
