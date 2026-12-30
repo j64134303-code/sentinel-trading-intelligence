@@ -21,7 +21,7 @@ export interface MicrostructureSnapshot {
   asks?:BookLevel[];
   trades?:MarketTrade[];
   events?:BookEvent[];
-  referenceMid?:number;
+  referenceMid?:number;\n  referenceObservedAt?:number;\n  referenceSourceGroup?:string;\n  venueSourceGroup?:string;
   intendedOrderNotionalUsd?:number;
   quoteCurrencyToUsdRate?:number;
 }
@@ -113,7 +113,7 @@ export function assessMicrostructure(s:MicrostructureSnapshot,p:MicrostructurePo
   if(buy+sell>0&&s.trades.filter(t=>t.aggressor!=="UNKNOWN").length<p.minimumTradesForFlow)findings.push({severity:"CAUTION",code:"THIN_TRADE_FLOW",message:"Too few aggressor-classified trades for reliable trade-flow imbalance"});
  }
  if(s.referenceMid!==undefined){
-  if(!finite(s.referenceMid)||s.referenceMid<=0)return blocked(s.model,[{severity:"BLOCK",code:"REFERENCE_INVALID",message:"Reference mid-price is invalid"}],centralizedBookAvailable);
+  if(!finite(s.referenceMid)||s.referenceMid<=0||!finite(s.referenceObservedAt??NaN)||s.referenceObservedAt!>s.now||s.now-s.referenceObservedAt!>p.maxAgeMs||!s.referenceSourceGroup?.trim()||!s.venueSourceGroup?.trim()||s.referenceSourceGroup===s.venueSourceGroup)return blocked(s.model,[{severity:"BLOCK",code:"REFERENCE_INVALID",message:"Reference price requires a fresh timestamp and independently verified source group"}],centralizedBookAvailable);
   const divergence=Math.abs(mid-s.referenceMid)/((mid+s.referenceMid)/2)*10_000;
   if(divergence>p.maxCrossVenueDivergenceBps)return blocked(s.model,[{severity:"BLOCK",code:"REFERENCE_DIVERGENCE",message:"Reference price divergence exceeds policy"}],centralizedBookAvailable);
  }
