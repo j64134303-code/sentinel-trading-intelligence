@@ -10,6 +10,10 @@ export interface StructureAssessment {
   equalLowLiquidity: number[];
   bullishBreakOfStructure: boolean;
   bearishBreakOfStructure: boolean;
+  bullishLiquiditySweep: boolean;
+  bearishLiquiditySweep: boolean;
+  sweptHighLevel?: number;
+  sweptLowLevel?: number;
 }
 
 export function findSwings(candles: Candle[], left = 2, right = 2): SwingPoint[] {
@@ -32,16 +36,29 @@ export function assessStructure(candles: Candle[], toleranceBps = 8): StructureA
   const h1 = highs.at(-1), h2 = highs.at(-2), l1 = lows.at(-1), l2 = lows.at(-2);
   const bullish = Boolean(h1 && h2 && l1 && l2 && h1.price > h2.price && l1.price > l2.price);
   const bearish = Boolean(h1 && h2 && l1 && l2 && h1.price < h2.price && l1.price < l2.price);
-  const close = candles.at(-1)?.close ?? 0;
+  const latest = candles.at(-1);
+  const close = latest?.close ?? 0;
   const equal = (items: SwingPoint[]) => items.filter((p, i) => items.slice(0, i).some(old => old.price > 0 && Math.abs(p.price - old.price) / old.price * 10_000 <= toleranceBps)).map(p => p.price);
+  const equalHighLiquidity = equal(highs);
+  const equalLowLiquidity = equal(lows);
+  const highPools = equalHighLiquidity.length ? equalHighLiquidity : highs.slice(-3).map(p => p.price);
+  const lowPools = equalLowLiquidity.length ? equalLowLiquidity : lows.slice(-3).map(p => p.price);
+  const priorHigh = highPools.length ? Math.max(...highPools) : undefined;
+  const priorLow = lowPools.length ? Math.min(...lowPools) : undefined;
+  const bullishLiquiditySweep = Boolean(latest && priorLow !== undefined && latest.low < priorLow && latest.close > priorLow);
+  const bearishLiquiditySweep = Boolean(latest && priorHigh !== undefined && latest.high > priorHigh && latest.close < priorHigh);
   return {
     swings,
     trend: bullish ? "BULLISH" : bearish ? "BEARISH" : h1 && h2 && l1 && l2 ? "RANGE" : "UNCONFIRMED",
     latestSwingHigh: h1?.price,
     latestSwingLow: l1?.price,
-    equalHighLiquidity: equal(highs),
-    equalLowLiquidity: equal(lows),
+    equalHighLiquidity,
+    equalLowLiquidity,
     bullishBreakOfStructure: Boolean(h1 && close > h1.price),
-    bearishBreakOfStructure: Boolean(l1 && close < l1.price)
+    bearishBreakOfStructure: Boolean(l1 && close < l1.price),
+    bullishLiquiditySweep,
+    bearishLiquiditySweep,
+    sweptHighLevel: bearishLiquiditySweep ? priorHigh : undefined,
+    sweptLowLevel: bullishLiquiditySweep ? priorLow : undefined
   };
 }
