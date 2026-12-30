@@ -5,6 +5,7 @@ import { transitionOrder, maySubmitOrder } from "../src/execution/order-state.ts
 import { canPromoteStrategy } from "../src/strategy/registry.ts";
 import { assessMultiTimeframe } from "../src/market/multi-timeframe.ts";
 import { assessStructure } from "../src/market/structure.ts";
+import { estimateExecutionCost } from "../src/execution/cost-model.ts";
 import type { Candle } from "../src/contracts/trading.ts";
 
 const candles: Candle[] = Array.from({length:40}, (_,i) => {
@@ -50,4 +51,17 @@ test("unknown broker order requires an explicit reconciled outcome", () => {
 });
 test("insufficient swing history is unconfirmed, not a range", () => {
   assert.equal(assessStructure(candles).trend, "UNCONFIRMED");
+});
+
+test("execution cost model includes spread, two-sided commission and slippage", () => {
+  const result = estimateExecutionCost({bid:99,ask:101,quantity:2,contractMultiplier:1,commissionPerSide:1,slippageBpsPerSide:10});
+  assert.ok(result);
+  assert.equal(result!.spreadCost, 4);
+  assert.equal(result!.commissionCost, 2);
+  assert.equal(result!.slippageCost, 0.4);
+  assert.equal(result!.totalRoundTripCost, 6.4);
+});
+test("execution cost model rejects invalid quotes and unbounded inputs", () => {
+  assert.equal(estimateExecutionCost({bid:102,ask:101,quantity:1,contractMultiplier:1,commissionPerSide:0,slippageBpsPerSide:2}), null);
+  assert.equal(estimateExecutionCost({bid:100,ask:101,quantity:1,contractMultiplier:1,commissionPerSide:0,slippageBpsPerSide:10_001}), null);
 });
