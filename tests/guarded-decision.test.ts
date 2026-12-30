@@ -22,7 +22,7 @@ const portfolio: PortfolioIntelligenceInput = {
  policy:{
   maxTotalStopRiskPct:2,maxGrossNotionalToEquity:3,maxSingleSymbolNotionalPct:100,
   maxAssetClassNotionalPct:200,maxSectorNotionalPct:150,maxVenueNotionalPct:200,
-  maxCurrencyNetExposurePct:100,maxCurrencyGrossExposurePct:250,maxCorrelatedPairRiskPct:1,
+  maxCurrencyNetExposurePct:100,maxCurrencyGrossExposurePct:250,maxFactorNetExposurePct:200,maxFactorGrossExposurePct:300,maxCorrelatedPairRiskPct:1,
   correlationThreshold:.7,maxStressLossPct:2,maxLiquidityDaysToExit:3,
   maxCorrelationAgeMs:86_400_000,maxPortfolioDrawdownPct:15,maxPositions:50,
   maxCorrelationRecords:1_225,minCorrelationSamples:100,requireCompleteCorrelationMatrix:true
