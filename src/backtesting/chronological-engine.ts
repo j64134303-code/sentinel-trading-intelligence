@@ -57,7 +57,7 @@ function validBars(bars: readonly Candle[]): boolean {
 }
 
 function costs(notional: number, config: BacktestConfig): number {
-  return notional * (2 * (config.commissionBpsPerSide + config.slippageBpsPerSide)) / 10_000;
+  return notional * (config.commissionBpsPerSide + config.slippageBpsPerSide) / 10_000;
 }
 
 /**
@@ -110,7 +110,7 @@ export function runChronologicalBacktest(
       const stopTouched = long ? bar.low <= position.signal.stopPrice : bar.high >= position.signal.stopPrice;
       const targetTouched = long ? bar.high >= position.signal.targetPrice : bar.low <= position.signal.targetPrice;
       if (stopGap) closePosition(bar, bar.open, "STOP");
-      else if (targetGap) closePosition(bar, position.entryPrice === bar.open ? bar.open : position.signal.targetPrice, "TARGET");
+      else if (targetGap) closePosition(bar, position.signal.targetPrice, "TARGET");
       else if (stopTouched) closePosition(bar, position.signal.stopPrice, "STOP");
       else if (targetTouched) closePosition(bar, position.signal.targetPrice, "TARGET");
       else if (config.maxBarsInTrade !== undefined && position.barsHeld >= config.maxBarsInTrade) closePosition(bar, bar.close, "TIME_LIMIT");
@@ -138,6 +138,8 @@ export function runChronologicalBacktest(
   }
 
   if (position) closePosition(bars[bars.length - 1], bars[bars.length - 1].close, "END_OF_DATA");
+  peak = Math.max(peak, capital);
+  if (peak > 0) maxDrawdownPct = Math.max(maxDrawdownPct, (peak - capital) / peak * 100);
   const wins = trades.filter(trade => trade.netPnl > 0).length;
   const grossWins = trades.filter(trade => trade.netPnl > 0).reduce((sum, trade) => sum + trade.netPnl, 0);
   const grossLosses = Math.abs(trades.filter(trade => trade.netPnl < 0).reduce((sum, trade) => sum + trade.netPnl, 0));
