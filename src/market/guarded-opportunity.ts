@@ -96,7 +96,7 @@ export function assessMacroGuardedOpportunity(
  policy:MacroCrossMarketPolicy
 ):Pick<HorizonGuardedOpportunityResult,"verdict"|"reasons"|"holdingPeriodSeconds"|"orderSubmitted"> & {macro:ReturnType<typeof assessMacroCrossMarket>} {
  const macro=assessMacroCrossMarket(evidence,policy);
- const identityMatches=typeof expectedSymbol==="string"&&expectedSymbol.trim().toUpperCase()===evidence.symbol.trim().toUpperCase()&&expectedAssetClass===evidence.assetClass&&base.holdingPeriodSeconds===evidence.horizonSeconds;
+ const identityMatches=Boolean(evidence&&typeof evidence.symbol==="string"&&typeof expectedSymbol==="string"&&expectedSymbol.trim().toUpperCase()===evidence.symbol.trim().toUpperCase()&&expectedAssetClass===evidence.assetClass&&base.holdingPeriodSeconds===evidence.horizonSeconds);
  const verdict=!identityMatches||macro.status==="BLOCK"||base.verdict==="BLOCK"?"BLOCK":base.verdict==="WAIT"||macro.status==="CAUTION"?"WAIT":"ELIGIBLE_FOR_REVIEW";
  return {...base,verdict,reasons:[...base.reasons,...(!identityMatches?["Macro evidence symbol, asset class or holding horizon does not match the guarded opportunity"]:[]),...macro.findings.map(x=>x.message)],macro,orderSubmitted:false};
 }
