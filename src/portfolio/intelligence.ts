@@ -97,6 +97,7 @@ function add(map: Record<string, number>, key: string, value: number): void {
 }
 
 function validPolicy(p: PortfolioIntelligencePolicy): boolean {
+  if (!p || typeof p !== "object") return false;
   const positive = [
     p.maxTotalStopRiskPct, p.maxGrossNotionalToEquity,
     p.maxSingleSymbolNotionalPct, p.maxAssetClassNotionalPct,
@@ -186,7 +187,7 @@ export function assessPortfolioIntelligence(
     add(venueNotional, venue, position.notionalAccount);
     slowestExit = Math.max(slowestExit, position.liquidityDaysToExit);
 
-    if (!position.currencyExposureAccount || typeof position.currencyExposureAccount !== "object" || Array.isArray(position.currencyExposureAccount)) {
+    if (!position.currencyExposureAccount || typeof position.currencyExposureAccount !== "object" || Array.isArray(position.currencyExposureAccount) || Object.keys(position.currencyExposureAccount).length === 0) {
       return block(`Currency exposures are missing or malformed for ${symbol}`);
     }
     for (const [currency, exposure] of Object.entries(position.currencyExposureAccount)) {
@@ -197,7 +198,7 @@ export function assessPortfolioIntelligence(
       add(currencyNet, code, exposure);
       add(currencyGross, code, Math.abs(exposure));
     }
-    if (!position.stressLossesAccount || typeof position.stressLossesAccount !== "object" || Array.isArray(position.stressLossesAccount)) {
+    if (!position.stressLossesAccount || typeof position.stressLossesAccount !== "object" || Array.isArray(position.stressLossesAccount) || Object.keys(position.stressLossesAccount).length === 0) {
       return block(`Stress-loss scenarios are missing or malformed for ${symbol}`);
     }
     for (const [scenario, loss] of Object.entries(position.stressLossesAccount)) {
@@ -207,6 +208,8 @@ export function assessPortfolioIntelligence(
       add(stressLosses, normalized(scenario), loss);
     }
   }
+
+  if (![grossNotional, totalRisk, ...Object.values(currencyNet), ...Object.values(currencyGross), ...Object.values(stressLosses)].every(Number.isFinite)) return block("Portfolio aggregation overflowed or produced a non-finite result");
 
   const symbolRows = [...positionsBySymbol.entries()];
   const correlationMap = new Map<string, PortfolioCorrelation>();
