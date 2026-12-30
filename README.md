@@ -110,3 +110,8 @@ A trade-ledger performance module now reports gross and net P&L after recorded c
 ### Trade outcome safety response
 
 A post-trade safety monitor compares the strategy's predicted direction with the realized market return and closed net P&L. A wrong prediction/loss raises a review alert; repeated errors or a loss beyond the configured planned-risk multiple quarantine that strategy; invalid market data, unknown broker state or a hard account drawdown breach triggers a global halt response and broker reconciliation requirement. It never revenge-trades or automatically reverses a position. The module emits a safety disposition only; downstream persistent kill-switch enforcement, broker reconciliation and human-approved emergency position management must be integrated and verified before production.
+
+
+### Pre-submission loss-prevention gate
+
+A fail-closed order safety gate now checks the global kill switch, strategy quarantine, broker reconciliation, market-data integrity, drawdown ceiling, freshness of the safety snapshot, approved order lifecycle state and explicit approval. Any unsafe or unavailable condition blocks the request. The gate deliberately returns blocked even when every check passes because broker execution remains disabled in this build. A future broker gateway must invoke it immediately before every submit/amend action with authoritative atomic state; persistent shared controls, concurrency protection, broker reconciliation and independent gateway verification are still required.
