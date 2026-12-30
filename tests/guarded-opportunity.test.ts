@@ -46,3 +46,16 @@ test("specialist evidence from another asset class cannot be reused for a market
  const result=assessSpecialistContextualOpportunity({market,marketPolicy,horizon:horizon(60),horizonPolicy},alignment,"M1",contextPolicy,specialistEnvelope,{assetClass:"PRECIOUS_METAL",realYieldChangeBps:-2,usdStrengthScore:40,centralBankDemandKnown:true,spotFuturesBasisBps:2,sessionLiquidityScore:85},specialistPolicy);
  assert.equal(result.verdict,"BLOCK");assert.equal(result.specialistReady,false);
 });
+
+import {assessMicrostructureProtectedOpportunity} from "../src/market/guarded-opportunity.ts";
+import type {MicrostructureSnapshot,MicrostructurePolicy} from "../src/market/microstructure-intelligence.ts";
+const microPolicy:MicrostructurePolicy={maxAgeMs:2000,maxReceiveLagMs:500,maxSpreadBps:20,minimumDepthUsd:10000,maxDepthParticipationPct:10,maxCrossVenueDivergenceBps:15,maxCancelToAddRatio:3,levelsToMeasure:5,minimumTradesForFlow:3};
+const fxQuote:MicrostructureSnapshot={venue:"FX-BROKER",symbol:"EURUSD",model:"OTC_QUOTE_STREAM",observedAt:now-100,receivedAt:now-50,now,bid:1.1,ask:1.1001};
+test("full guarded pipeline includes venue-aware microstructure and keeps OTC Forex book claims honest",()=>{
+ const alignment={views:[v("M1","BULLISH"),v("H1","BULLISH"),v("H4","BULLISH"),v("D1","BULLISH")],alignment:"BULLISH",score:1,reasons:[]} as AlignmentResult;
+ const args=[{market,marketPolicy,horizon:horizon(60),horizonPolicy},alignment,"M1" as const,contextPolicy,specialistEnvelope,fxEvidence,specialistPolicy,fxQuote,microPolicy] as const;
+ const result=assessMicrostructureProtectedOpportunity(...args);
+ assert.equal(result.verdict,"ELIGIBLE_FOR_REVIEW");assert.equal(result.microstructure.centralizedBookAvailable,false);assert.equal(result.microstructure.status,"CAUTION");assert.equal(result.orderSubmitted,false);
+ const stale=assessMicrostructureProtectedOpportunity(...args.slice(0,7).concat([{...fxQuote,observedAt:now-5000},microPolicy]) as typeof args);
+ assert.equal(stale.verdict,"BLOCK");
+});
