@@ -68,6 +68,7 @@ export function assessEventReactionWalkForward(e:EventReactionWalkForwardEvidenc
  const largest=Math.max(...clusterCounts.values()),clusterShare=largest/xs.length,clusterInfo={count:clusterCounts.size,largestShare:clusterShare};
  if(clusterShare>p.maximumClusterShare){findings.push("One simultaneous-event cluster dominates the sample; independent evidence is insufficient");return result("INCONCLUSIVE",zeroFolds,[],clusterInfo,zeroControl,{rawAlpha:p.familywiseAlpha,bonferroniAlpha:p.familywiseAlpha/p.numberOfHypotheses,hypotheses:p.numberOfHypotheses,clusterPositiveCount:0,clusterCount:0,oneSidedSignTestPValue:1,bonferroniAdjustedPValue:1,passed:false});}
  const folds:{count:number;passed:number;failed:number}={count:0,passed:0,failed:0};
+ const foldPredictions=new Map<string,number>();
  let start=p.minimumTrainingSamples;
  while(start+p.validationWindowSamples<=xs.length&&folds.count<p.maximumFolds){
   let boundary=start;const firstCluster=xs[boundary].clusterId;
@@ -85,10 +86,10 @@ export function assessEventReactionWalkForward(e:EventReactionWalkForwardEvidenc
   start+=p.validationWindowSamples;
  }
  if(folds.count<p.minimumFolds){findings.push("Insufficient non-overlapping rolling-origin folds");return result("INCONCLUSIVE",folds,[],clusterInfo,zeroControl,{rawAlpha:p.familywiseAlpha,bonferroniAlpha:p.familywiseAlpha/p.numberOfHypotheses,hypotheses:p.numberOfHypotheses,clusterPositiveCount:0,clusterCount:0,oneSidedSignTestPValue:1,bonferroniAdjustedPValue:1,passed:false});}
- const regimeMap=new Map<string,EventReactionFoldSample[]>();for(const x of xs){const a=regimeMap.get(x.regimeId)??[];a.push(x);regimeMap.set(x.regimeId,a);}
+ const regimeMap=new Map<string,EventReactionFoldSample[]>();for(const x of xs){if(!foldPredictions.has(x.eventId))continue;const a=regimeMap.get(x.regimeId)??[];a.push(x);regimeMap.set(x.regimeId,a);}
  const regimes:EventReactionWalkForwardResult["regimes"]=[];
  for(const [id,group] of regimeMap){
-  const directional=group.filter(x=>Math.sign(x.surpriseZScore)!==0&&Math.sign(x.surpriseZScore)===Math.sign(x.forwardReturnBps)).length/group.length;
+  const directional=group.filter(x=>{const prediction=foldPredictions.get(x.eventId)??0;return prediction!==0&&Math.sign(prediction)===Math.sign(x.forwardReturnBps);}).length/group.length;
   const incremental=mean(group.map(x=>(x.forwardReturnBps-x.roundTripCostBps)-(x.matchedControlReturnBps-x.matchedControlCostBps)));
   regimes.push({id,samples:group.length,directionalAccuracyPct:directional*100,meanIncrementalNetBps:incremental});
   if(group.length<p.minimumRegimeSamples){findings.push("Regime "+id+" has too few observations for a stability conclusion");}
