@@ -56,6 +56,6 @@ test("full guarded pipeline includes venue-aware microstructure and keeps OTC Fo
  const args=[{market,marketPolicy,horizon:horizon(60),horizonPolicy},alignment,"M1" as const,contextPolicy,specialistEnvelope,fxEvidence,specialistPolicy,fxQuote,microPolicy] as const;
  const result=assessMicrostructureProtectedOpportunity(...args);
  assert.equal(result.verdict,"ELIGIBLE_FOR_REVIEW");assert.equal(result.microstructure.centralizedBookAvailable,false);assert.equal(result.microstructure.status,"CAUTION");assert.equal(result.orderSubmitted,false);
- const stale=assessMicrostructureProtectedOpportunity(...args.slice(0,7).concat([{...fxQuote,observedAt:now-5000},microPolicy]) as typeof args);
+ const stale=assessMicrostructureProtectedOpportunity({market,marketPolicy,horizon:horizon(60),horizonPolicy},alignment,"M1",contextPolicy,specialistEnvelope,fxEvidence,specialistPolicy,{...fxQuote,observedAt:now-5000},microPolicy);
  assert.equal(stale.verdict,"BLOCK");
 });
