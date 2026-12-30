@@ -8,7 +8,17 @@ const base:MarketOpportunityEvidence={system:"FOREX",symbol:"EURUSD",observedAt:
 test("market window only qualifies when tested edge exceeds all-in costs",()=>{assert.equal(assessMarketOpportunity(base,policy).verdict,"ELIGIBLE_FOR_REVIEW");assert.equal(assessMarketOpportunity({...base,expectedMoveBps:5},policy).verdict,"WAIT");});
 test("unsupported regime, stale evidence and unapproved strategy wait",()=>{assert.equal(assessMarketOpportunity({...base,regime:"TRANSITIONAL",regimeSupported:false},policy).verdict,"WAIT");assert.equal(assessMarketOpportunity({...base,observedAt:now-31000},policy).verdict,"BLOCK");assert.equal(assessMarketOpportunity({...base,strategyStage:"RESEARCH"},policy).verdict,"WAIT");});
 test("binary and betting require their own settlement and event evidence",()=>{assert.equal(assessMarketOpportunity({...base,system:"BINARY_OPTIONS",binary:{payoutRatio:0.8,expirySeconds:120,settlementSourceVerified:true}},policy).verdict,"ELIGIBLE_FOR_REVIEW");assert.equal(assessMarketOpportunity({...base,system:"SPORTS_BETTING",betting:{decimalOdds:2,eventVerified:true,marketOpen:true,operatorVerified:true}},policy).verdict,"ELIGIBLE_FOR_REVIEW");});
-const ep:ExecutionPolicy={maxAgeMs:30000,maxSpreadBps:5,minDepthCoverage:2,maxSlippageBps:3,passiveSpreadThresholdBps:2};
-const ex:ExecutionEvidence={side:"BUY",intent:"OPEN",bid:99.9,ask:100.1,mid:100,observedAt:now,now,spreadBps:2,topOfBookDepthNotional:5000,orderNotional:1000,estimatedSlippageBps:1,maxSlippageBps:2,urgency:"LOW",venueSupportsLimit:true,venueSupportsIOC:true,marketIsOpen:true,priceTick:0.01,quantityStep:0.001,quantity:10};
-test("execution planner prefers bounded passive limits and never authorises submission",()=>{const r=planExecution(ex,ep);assert.equal(r.style,"PASSIVE_LIMIT");assert.equal(r.allowedToSubmit,false);assert.equal(r.reduceOnly,false);assert.equal(r.limitPrice,99.9);});
+const ep:ExecutionPolicy={maxAgeMs:30000,maxSpreadBps:5,minDepthCoverage:2,maxDepthParticipationPct:25,maxSlippageBps:3,passiveSpreadThresholdBps:2,maxRestingMs:5000};
+const ex:ExecutionEvidence={side:"BUY",intent:"OPEN",bid:99.99,ask:100.01,mid:100,observedAt:now,now,spreadBps:2,topOfBookDepthNotional:5000,orderNotional:1000,estimatedSlippageBps:1,maxSlippageBps:2,urgency:"LOW",venueSupportsLimit:true,venueSupportsIOC:true,marketIsOpen:true,priceTick:0.01,quantityStep:0.001,quantity:10};
+test("execution planner prefers bounded passive limits and never authorises submission",()=>{const r=planExecution(ex,ep);assert.equal(r.style,"PASSIVE_LIMIT");assert.equal(r.allowedToSubmit,false);assert.equal(r.reduceOnly,false);assert.equal(r.limitPrice,99.99);assert.equal(r.cancelAfterMs,5000);});
 test("execution planner refuses stale, illiquid, wide-spread or unbounded execution",()=>{assert.equal(planExecution({...ex,observedAt:now-31000},ep).style,"NO_ORDER");assert.equal(planExecution({...ex,topOfBookDepthNotional:100},ep).style,"NO_ORDER");assert.equal(planExecution({...ex,venueSupportsLimit:false},ep).style,"NO_ORDER");});
+
+test("execution rejects inconsistent quotes, invalid lot steps and excessive depth participation",()=>{
+ assert.equal(planExecution({...ex,spreadBps:20},ep).style,"NO_ORDER");
+ assert.equal(planExecution({...ex,quantity:10.0004},ep).style,"NO_ORDER");
+ assert.equal(planExecution({...ex,orderNotional:2000},ep).style,"NO_ORDER");
+});
+test("buy limits round down to avoid exceeding the submitted price cap",()=>{
+ const r=planExecution({...ex,urgency:"HIGH",ask:100.015,mid:100.005,spreadBps:3},ep);
+ assert.ok(r.limitPrice===null||r.limitPrice<=100.015);
+});
