@@ -49,3 +49,11 @@ test("no-trade result is valid and does not invent performance", () => {
   assert.equal(result.netPnl, 0);
   assert.equal(result.profitFactor, 0);
 });
+
+test("round-trip costs charge commission and slippage once per side", () => {
+  const result = runChronologicalBacktest(bars, visible =>
+    visible.length === 3 ? {side:"LONG",stopPrice:9,targetPrice:11} : null,
+    {...config,commissionBpsPerSide:1,slippageBpsPerSide:1}
+  );
+  assert.equal(Number(result.trades[0].costs.toFixed(4)), 0.0426);
+});
