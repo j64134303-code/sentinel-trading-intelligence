@@ -43,3 +43,14 @@ test("invalid policy, duplicate factors and mismatched calibration chronology fa
  assert.equal(assessMacroCrossMarket({...evidence,requiredFactors:["REAL_YIELDS","REAL_YIELDS"]},policy).status,"BLOCK");
  assert.equal(assessMacroCrossMarket({...evidence,exposures:[{...evidence.exposures[0],validatedThrough:now+1},evidence.exposures[1]]},policy).status,"BLOCK");
 });
+
+import {assessMacroGuardedOpportunity} from "../src/market/guarded-opportunity.ts";
+test("macro gate blocks mismatched identity and withholds caution from final review",()=>{
+ const base={verdict:"ELIGIBLE_FOR_REVIEW" as const,reasons:[],holdingPeriodSeconds:evidence.horizonSeconds,orderSubmitted:false as const};
+ const good=assessMacroGuardedOpportunity(base,evidence.symbol,evidence.assetClass,evidence,policy);
+ assert.equal(good.verdict,"ELIGIBLE_FOR_REVIEW");
+ const mismatch=assessMacroGuardedOpportunity(base,"OTHER",evidence.assetClass,evidence,policy);
+ assert.equal(mismatch.verdict,"BLOCK");
+ const unstable={...evidence,exposures:[{...evidence.exposures[0],regimeId:"OLD" },evidence.exposures[1]]};
+ assert.equal(assessMacroGuardedOpportunity(base,evidence.symbol,evidence.assetClass,unstable,policy).verdict,"WAIT");
+});
