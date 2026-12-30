@@ -21,7 +21,10 @@ export interface MicrostructureSnapshot {
   asks?:BookLevel[];
   trades?:MarketTrade[];
   events?:BookEvent[];
-  referenceMid?:number;\n  referenceObservedAt?:number;\n  referenceSourceGroup?:string;\n  venueSourceGroup?:string;
+  referenceMid?:number;
+  referenceObservedAt?:number;
+  referenceSourceGroup?:string;
+  venueSourceGroup?:string;
   intendedOrderNotionalUsd?:number;
   quoteCurrencyToUsdRate?:number;
 }
@@ -123,8 +126,8 @@ export function assessMicrostructure(s:MicrostructureSnapshot,p:MicrostructurePo
   if(!Array.isArray(s.events)||s.events.length>20000)return blocked(s.model,[{severity:"BLOCK",code:"BOOK_EVENTS_INVALID",message:"Order event stream is malformed or oversized"}],centralizedBookAvailable);
   const ids=new Set<string>();let adds=0,cancels=0;
   for(const e of s.events){if(!e||typeof e.id!=="string"||!e.id.trim()||ids.has(e.id)||!["ADD","CANCEL","EXECUTE"].includes(e.action)||!finite(e.at)||e.at>s.now||e.at<s.observedAt)return blocked(s.model,[{severity:"BLOCK",code:"BOOK_EVENTS_INVALID",message:"Order event stream contains duplicate IDs or invalid events"}],centralizedBookAvailable);ids.add(e.id);if(e.action==="ADD")adds++;if(e.action==="CANCEL")cancels++;}
-  cancelToAddRatio=adds===0?(cancels>0?Infinity:0):cancels/adds;
-  if(cancelToAddRatio>p.maxCancelToAddRatio)findings.push({severity:"CAUTION",code:"CANCEL_HEAVY_FLOW",message:"Elevated cancellation activity warrants review; it is not proof of spoofing or manipulative intent"});
+  cancelToAddRatio=adds===0?(cancels>0?null:0):cancels/adds;
+  if((adds===0&&cancels>0)||(cancelToAddRatio!==null&&cancelToAddRatio>p.maxCancelToAddRatio))findings.push({severity:"CAUTION",code:"CANCEL_HEAVY_FLOW",message:"Elevated cancellation activity warrants review; it is not proof of spoofing or manipulative intent"});
  }
  if(s.model==="OTC_QUOTE_STREAM")findings.push({severity:"CAUTION",code:"OTC_NO_GLOBAL_BOOK",message:"OTC quotes are venue-specific; no consolidated global Forex order book or market-wide depth is inferred"});
  if(s.model==="DEALER_MARKET")findings.push({severity:"CAUTION",code:"DEALER_QUOTED_MARKET",message:"Dealer quotes do not establish a central limit order book or executable market-wide depth"});
