@@ -26,3 +26,13 @@ test("invalid policy and event chronology fail closed",()=>{
  assert.equal(assessEventIntelligence(evidence,{...policy,maxEvents:0}).status,"BLOCK");
  assert.equal(assessEventIntelligence({...evidence,events:[{...event,availableAt:now+1}]},policy).status,"BLOCK");
 });
+
+import {assessEventProtectedOpportunity} from "../src/market/guarded-opportunity.ts";
+test("guarded opportunity cannot bypass event blackout or identity mismatch",()=>{
+ const base={verdict:"ELIGIBLE_FOR_REVIEW" as const,reasons:[],holdingPeriodSeconds:evidence.horizonSeconds,orderSubmitted:false as const};
+ const blocked=assessEventProtectedOpportunity(base,evidence.symbol,evidence.assetClass,evidence,policy);
+ assert.equal(blocked.verdict,"WAIT");
+ const mismatch=assessEventProtectedOpportunity(base,"AAPL","INDIVIDUAL_STOCK",evidence,policy);
+ assert.equal(mismatch.verdict,"BLOCK");
+ assert.equal(blocked.orderSubmitted,false);
+});
