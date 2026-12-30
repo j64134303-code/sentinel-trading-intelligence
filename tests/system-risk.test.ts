@@ -13,3 +13,16 @@ test("Stocks stop on trading halt, stale corporate actions or earnings blackout"
 test("account loss and stale evidence halt the whole account",()=>{assert.equal(assessSystemRisk("FOREX",{...base,dailyLossPct:3,forex:{sessionOpen:true,macroBlackout:false,weekendGapRisk:false,rolloverCostKnown:true,marginLevelPct:500}},p).status,"HALT_ACCOUNT");assert.equal(assessSystemRisk("CRYPTO",{...base,observedAt:now-31_000},p).status,"HALT_ACCOUNT");});
 test("shared control state persists pauses and quarantines in reference store",async()=>{const s=new InMemoryRiskControlStore();await recordRiskControl(s,{type:"PAUSE_SYSTEM",system:"FOREX",reason:"spread shock",at:now,actor:"risk-engine"});await recordRiskControl(s,{type:"QUARANTINE_STRATEGY",strategyId:"fx-1",reason:"repeated losses",at:now,actor:"risk-engine"});const state=await s.load();assert.equal(mayOpenNewExposure(state,"FOREX","fx-1"),false);assert.equal(mayOpenNewExposure(state,"CRYPTO","crypto-1"),true);});
 test("global halt blocks all systems and cannot be cleared without approval",async()=>{const s=new InMemoryRiskControlStore();await recordRiskControl(s,{type:"GLOBAL_HALT",reason:"unknown broker exposure",at:now,actor:"risk-engine"});assert.equal(mayOpenNewExposure(await s.load(),"CRYPTO","btc-1"),false);await assert.rejects(()=>recordRiskControl(s,{type:"CLEAR_GLOBAL_HALT",at:now,actor:"operator",approvalId:""}));});
+
+test("Bitcoin requires its own issuance, network, miner-flow, basis and concentration evidence",()=>{
+ const e={...base,assetSymbol:"BTC-USD",crypto:{venueHealthy:true,withdrawalsHealthy:true,fundingRatePct:0.02,liquidationBufferPct:35,custodyRiskScore:10,contractRiskVerified:true}};
+ assert.equal(assessSystemRisk("CRYPTO",e,p).status,"PAUSE_SYSTEM");
+ const complete={...e,bitcoin:{issuanceAndHalvingDataCurrent:true,networkHealthScore:90,hashrateTrendHealthy:true,minerFlowRiskScore:10,spotPerpBasisPct:0.02,exchangeConcentrationPct:10}};
+ assert.equal(assessSystemRisk("CRYPTO",complete,p).status,"CLEAR");
+ assert.equal(assessSystemRisk("CRYPTO",{...complete,bitcoin:{...complete.bitcoin,exchangeConcentrationPct:90}},p).status,"PAUSE_SYSTEM");
+});
+test("missing specialist evidence is reported explicitly",()=>{
+ const r=assessSystemRisk("FOREX",base,p);
+ assert.equal(r.status,"PAUSE_SYSTEM");
+ assert.ok(r.requiredEvidence.includes("forex specialist evidence object"));
+});
