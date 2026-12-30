@@ -20,7 +20,7 @@ export interface RiskControlStore {
 export function emptyRiskControlState():RiskControlState{return {version:0,globalHalt:false,pausedSystems:[],quarantinedStrategies:[],updatedAt:0};}
 export function reduceRiskControl(state:RiskControlState,event:RiskControlEvent):RiskControlState{
  const next={...state,pausedSystems:[...state.pausedSystems],quarantinedStrategies:[...state.quarantinedStrategies],version:state.version+1,updatedAt:event.at};
- if(!event.actor.trim()||!event.reason?.trim()&&("reason" in event)||!Number.isFinite(event.at)||event.at<state.updatedAt)throw new Error("Invalid risk-control event");
+ if(typeof event.actor!=="string"||!event.actor.trim()||(("reason" in event)&&(typeof event.reason!=="string"||!event.reason.trim()))||!Number.isFinite(event.at)||event.at<state.updatedAt)throw new Error("Invalid risk-control event");
  switch(event.type){
   case "GLOBAL_HALT":next.globalHalt=true;break;
   case "PAUSE_SYSTEM":if(!next.pausedSystems.includes(event.system))next.pausedSystems.push(event.system);break;
