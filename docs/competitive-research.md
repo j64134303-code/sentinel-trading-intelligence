@@ -113,3 +113,60 @@ Sentinel decisions:
 ## Scope note
 
 These references describe platform capabilities and documented limitations. They do not prove that any strategy makes money. Sentinel must validate its own data, costs, execution assumptions and strategy performance independently.
+
+
+## Deeper validation research: why apparently excellent bots fail
+
+### Backtest realism and execution
+NautilusTrader documents a shared event-driven core for backtesting and live trading, plus explicit fill models and reconciliation. LEAN documents configurable fill, slippage, fee and margin models, while warning that simulated reality models may not match actual fills. Freqtrade documents how future candles can leak into indicators and produce fictitious performance.
+
+Primary references:
+- https://nautilustrader.io/docs/latest/concepts/backtesting/
+- https://nautilustrader.io/docs/latest/concepts/execution/reconciliation/
+- https://www.quantconnect.com/docs/v2/writing-algorithms/reality-modeling/key-concepts
+- https://www.quantconnect.com/docs/v2/writing-algorithms/live-trading/trading-and-orders
+- https://www.freqtrade.io/en/latest/lookahead-analysis/
+
+Sentinel engineering consequences:
+- Historical simulation must process events chronologically and expose only data whose availability timestamp is <= decision time.
+- Every simulated fill must state its model: market/limit behavior, spread, slippage, fees, financing, latency, partial fills and rejection assumptions.
+- Run perturbation tests with worse spreads, slippage and delayed execution; a strategy that only works under ideal fills is fragile.
+- Keep a separate lookahead-bias test and a test that compares each historical decision with the information available at that timestamp.
+- Persist order/fill events and reconcile after restart before enabling any strategy.
+
+### Statistical overfitting and selection bias
+Repeatedly trying many indicators, parameters, symbols and date ranges creates selection bias: the best-looking result may simply be the luckiest candidate. A single holdout period can also be consumed indirectly if it is repeatedly inspected during development.
+
+Research references:
+- Bailey et al., “The Probability of Backtest Overfitting” (SSRN): https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2326253
+- Bailey and López de Prado, “The Deflated Sharpe Ratio” (SSRN): https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2460551
+
+Sentinel engineering consequences:
+- Record every strategy/parameter trial, not only the winner.
+- Separate training, validation and a sealed final test period; never tune on the sealed period.
+- Use walk-forward evaluation across multiple market regimes and report dispersion across folds.
+- Report trade count, expectancy, drawdown, exposure, turnover, costs, tail losses and confidence intervals—not Sharpe alone.
+- Adjust interpretation for multiple trials and non-normal returns; do not promote a strategy based on a single attractive metric.
+- Test parameter sensitivity: small parameter changes should not destroy all performance.
+- Treat insufficient sample size as INCONCLUSIVE, not PASS.
+
+### Macro and event data integrity
+Economic calendars can change through revisions, delays, timezone conversions and provider outages. A calendar event timestamp is not proof that a market received the information at that exact instant.
+
+Sentinel engineering consequences:
+- Store source, retrieval time, event scheduled time, timezone, revision/version and last successful refresh.
+- Fail closed for high-impact event checks when the calendar feed is stale or malformed.
+- Keep event-risk rules configurable by instrument and currency exposure; a USD event should not automatically block every unrelated market.
+- Never invent a calendar feed or label a static test fixture as live news.
+
+### Evidence ladder for strategy promotion
+1. Unit and property tests pass.
+2. Chronological backtest with validated data and explicit cost/fill assumptions.
+3. Lookahead and data-leakage checks pass.
+4. Out-of-sample and walk-forward results meet pre-registered criteria.
+5. Stress tests across spread, slippage, latency and regime changes remain acceptable.
+6. Paper forward test reconciles all orders and positions.
+7. Independent review of risk, operations and security.
+8. Only then consider a small, explicitly approved live pilot; no automatic promotion.
+
+A green CI run only verifies software checks. It is not evidence of an edge, profitability or live readiness.
