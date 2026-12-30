@@ -9,3 +9,11 @@ A strategy must be validated for the exact holding period and the exact analysis
 Longer horizons need their own controls: overnight/weekend gaps, financing and rollover, corporate actions, dividends, macroeconomic regime changes, contract expiry/roll, liquidity cycles, and data survivorship. Yearly analysis also needs point-in-time fundamentals and historical constituent/issuer data where relevant. These are not interchangeable with intraday controls.
 
 Binary options have fixed expiry and payout/settlement mechanics; spot/CFD/crypto positions need stop, spread, fill, financing and exit controls. All assessments are for review only and never authorise or submit an order.
+
+## Cross-horizon context engine
+
+`src/market/timeframe-context.ts` compares a chosen execution timeframe with independently assessed lower and higher timeframes. It reports higher-timeframe consensus, lower-timeframe flow, countertrend execution and material disagreement among higher timeframes. A conflicted higher-timeframe picture or insufficient higher-timeframe history is not silently converted into a directional signal.
+
+`assessContextualMarketOpportunity()` connects this context check to the existing market-opportunity and exact-holding-period gates. All gates must agree before an opportunity is marked eligible for human review. Countertrend setups wait by default; enabling countertrend review requires an explicit policy and does not bypass risk, strategy-validation or execution controls. The result never authorises an order.
+
+This is a context filter, not a prediction guarantee. Consensus is a transparent vote over validated timeframe views, not an independent probability of success. Production calibration must account for correlated timeframes, market-specific session calendars, asynchronous bar closes, calendar month/year boundaries, missing data and regime transitions. The engine deliberately does not treat multiple correlated chart intervals as independent data sources.
