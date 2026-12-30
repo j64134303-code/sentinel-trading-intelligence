@@ -91,3 +91,33 @@ test("decision engine blocks when price sources materially diverge", () => {
   assert.equal(result.verdict, "BLOCK");
   assert.equal(result.orderSubmitted, false);
 });
+
+test("decision engine waits during a relevant high-impact event blackout", () => {
+  const result = decide({
+    ...base,
+    long: goodLong,
+    eventCalendar: {
+      relevantCurrencies: ["USD", "EUR"],
+      blackoutBeforeMs: 60_000,
+      blackoutAfterMs: 30_000,
+      events: [{id:"cpi-us",name:"US inflation release",currency:"USD",impact:"HIGH",scheduledAt:now+30_000}]
+    }
+  });
+  assert.equal(result.verdict,"WAIT");
+  assert.equal(result.orderSubmitted,false);
+  assert.ok(result.reasons.some(reason=>reason.includes("event blackout")));
+});
+test("decision engine fails closed on malformed supplied event calendar", () => {
+  const result = decide({
+    ...base,
+    long: goodLong,
+    eventCalendar: {
+      relevantCurrencies: ["USD"],
+      blackoutBeforeMs: 60_000,
+      blackoutAfterMs: 30_000,
+      events: [{id:"bad",name:"Broken event",currency:"USD",impact:"HIGH",scheduledAt:Number.NaN}]
+    }
+  });
+  assert.equal(result.verdict,"WAIT");
+  assert.equal(result.orderSubmitted,false);
+});
