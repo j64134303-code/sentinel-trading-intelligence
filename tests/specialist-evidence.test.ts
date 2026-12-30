@@ -25,13 +25,14 @@ test("stale data, duplicate providers and excessive event risk fail closed",()=>
  assert.equal(assessSpecialistMarketEvidence({...envelope,sourceGroups:["same","same"]},cases[0],policy).readyForAnalysis,false);
  assert.equal(assessSpecialistMarketEvidence({...envelope,eventRiskScore:90},cases[0],policy).readyForAnalysis,false);
 });
+function byClass<K extends SpecialistMarketEvidence["assetClass"]>(assetClass:K):Extract<SpecialistMarketEvidence,{assetClass:K}>{return cases.find((x)=>x.assetClass===assetClass) as Extract<SpecialistMarketEvidence,{assetClass:K}>;}
 test("specialist engines reject missing contract, custody and corporate-action safeguards",()=>{
- assert.equal(assessSpecialistMarketEvidence(envelope,{...cases[1],withdrawalsHealthy:false},policy).readyForAnalysis,false);
- assert.equal(assessSpecialistMarketEvidence(envelope,{...cases[3],deliveryTermsVerified:false},policy).readyForAnalysis,false);
- assert.equal(assessSpecialistMarketEvidence(envelope,{...cases[5],corporateActionsCurrent:false},policy).readyForAnalysis,false);
- assert.equal(assessSpecialistMarketEvidence(envelope,{...cases[10],assignmentRiskKnown:false},policy).readyForAnalysis,false);
+ assert.equal(assessSpecialistMarketEvidence(envelope,{...byClass("CRYPTO"),withdrawalsHealthy:false},policy).readyForAnalysis,false);
+ assert.equal(assessSpecialistMarketEvidence(envelope,{...byClass("ENERGY"),deliveryTermsVerified:false},policy).readyForAnalysis,false);
+ assert.equal(assessSpecialistMarketEvidence(envelope,{...byClass("INDIVIDUAL_STOCK"),corporateActionsCurrent:false},policy).readyForAnalysis,false);
+ assert.equal(assessSpecialistMarketEvidence(envelope,{...byClass("OPTION"),assignmentRiskKnown:false},policy).readyForAnalysis,false);
 });
 test("agricultural seasonality requires multi-year evidence and bonds require settlement evidence",()=>{
- assert.equal(assessSpecialistMarketEvidence(envelope,{...cases[4],seasonalityYears:2},policy).readyForAnalysis,false);
- assert.equal(assessSpecialistMarketEvidence(envelope,{...cases[8],settlementVerified:false},policy).readyForAnalysis,false);
+ assert.equal(assessSpecialistMarketEvidence(envelope,{...byClass("AGRICULTURE"),seasonalityYears:2},policy).readyForAnalysis,false);
+ assert.equal(assessSpecialistMarketEvidence(envelope,{...byClass("BOND"),settlementVerified:false},policy).readyForAnalysis,false);
 });
