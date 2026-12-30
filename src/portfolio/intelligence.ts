@@ -1,12 +1,15 @@
 import type { AssetClass } from "../market/instruments.ts";
 
 export type PortfolioSide = "LONG" | "SHORT";
+export type PortfolioLegState = "OPEN" | "PENDING" | "UNKNOWN";
 
 export interface PortfolioLeg {
   positionId: string;
   symbol: string;
   assetClass: AssetClass;
   side: PortfolioSide;
+  /** Unknown broker outcomes remain fully risk-counted until reconciled. */
+  state: PortfolioLegState;
   /** Current absolute market value converted into account currency. */
   notionalAccount: number;
   /** Conservative loss to the defined stop, including estimated costs, in account currency. */
@@ -183,6 +186,7 @@ export function assessPortfolioIntelligence(
     if (!SUPPORTED_ASSET_CLASSES.has(position.assetClass)) return block(`Position ${symbol} has an unsupported asset class`);
     if (position.sector !== undefined && typeof position.sector !== "string") return block(`Sector classification for ${symbol} is malformed`);
     if (position.side !== "LONG" && position.side !== "SHORT") return block("Portfolio position side is invalid");
+    if (position.state !== "OPEN" && position.state !== "PENDING" && position.state !== "UNKNOWN") return block("Portfolio leg state is invalid");
     if (position.assetClass === "INDIVIDUAL_STOCK" && !position.sector?.trim()) return block("Individual stock positions require sector look-through");
     if (position.assetClass === "INDIVIDUAL_STOCK" && !position.sector?.trim()) return block("Individual stock positions require sector look-through");
     if (!validPositive(position.notionalAccount) ||
