@@ -28,3 +28,21 @@ test("contextual opportunity gate waits on countertrend and conflicted higher ti
  assert.equal(assessContextualMarketOpportunity({market,marketPolicy,horizon:horizon(60),horizonPolicy},counter,"M1",contextPolicy).verdict,"WAIT");
  assert.equal(assessContextualMarketOpportunity({market,marketPolicy,horizon:horizon(60),horizonPolicy},conflict,"M1",{...contextPolicy,maximumHigherTimeframeDisagreement:0}).verdict,"WAIT");
 });
+
+import {assessSpecialistContextualOpportunity} from "../src/market/guarded-opportunity.ts";
+import type {EvidenceEnvelope,SpecialistMarketEvidence,SpecialistEvidencePolicy} from "../src/market/specialist-evidence.ts";
+const specialistEnvelope:EvidenceEnvelope={symbol:"EURUSD",observedAt:now-1000,now,maxAgeMs:10_000,sourceGroups:["bank-feed","independent-reference"]};
+const specialistPolicy:SpecialistEvidencePolicy={minimumSourceGroups:2,maxAgeMs:5000,maxEventRiskScore:40,maxConcentrationPct:60,maxVolatilityDislocationPct:30,minimumLiquidityScore:50};
+const fxEvidence:SpecialistMarketEvidence={assetClass:"FOREX",baseCurrency:"EUR",quoteCurrency:"USD",centralBankRateDifferentialPct:1,rolloverCostKnown:true,sessionLiquidityScore:90,currencyExposureKnown:true};
+test("full guarded pipeline requires valid asset-specific evidence as well as timeframe and horizon gates",()=>{
+ const alignment={views:[v("M1","BULLISH"),v("H1","BULLISH"),v("H4","BULLISH"),v("D1","BULLISH")],alignment:"BULLISH",score:1,reasons:[]} as AlignmentResult;
+ const result=assessSpecialistContextualOpportunity({market,marketPolicy,horizon:horizon(60),horizonPolicy},alignment,"M1",contextPolicy,specialistEnvelope,fxEvidence,specialistPolicy);
+ assert.equal(result.verdict,"ELIGIBLE_FOR_REVIEW");assert.equal(result.specialistReady,true);assert.equal(result.orderSubmitted,false);
+ const unsafe=assessSpecialistContextualOpportunity({market,marketPolicy,horizon:horizon(60),horizonPolicy},alignment,"M1",contextPolicy,specialistEnvelope,{...fxEvidence,rolloverCostKnown:false},specialistPolicy);
+ assert.equal(unsafe.verdict,"WAIT");assert.equal(unsafe.specialistReady,false);
+});
+test("specialist evidence from another asset class cannot be reused for a market",()=>{
+ const alignment={views:[v("M1","BULLISH"),v("H1","BULLISH"),v("H4","BULLISH"),v("D1","BULLISH")],alignment:"BULLISH",score:1,reasons:[]} as AlignmentResult;
+ const result=assessSpecialistContextualOpportunity({market,marketPolicy,horizon:horizon(60),horizonPolicy},alignment,"M1",contextPolicy,specialistEnvelope,{...fxEvidence,assetClass:"PRECIOUS_METAL"} as SpecialistMarketEvidence,specialistPolicy);
+ assert.equal(result.verdict,"BLOCK");assert.equal(result.specialistReady,false);
+});
