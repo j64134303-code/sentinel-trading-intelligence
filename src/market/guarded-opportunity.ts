@@ -85,3 +85,18 @@ export function assessMicrostructureProtectedOpportunity(
  const verdict=base.verdict==="BLOCK"||microstructure.status==="BLOCK"?"BLOCK":base.verdict==="WAIT"?"WAIT":base.verdict==="ELIGIBLE_FOR_REVIEW"?"ELIGIBLE_FOR_REVIEW":"WAIT";
  return {...base,verdict,reasons:[...base.reasons,...microstructure.findings.map(x=>x.message)],microstructure,orderSubmitted:false};
 }
+
+import {assessMacroCrossMarket,type MacroCrossMarketEvidence,type MacroCrossMarketPolicy} from "./macro-cross-market.ts";
+
+export function assessMacroGuardedOpportunity(
+ base:Pick<HorizonGuardedOpportunityResult,"verdict"|"reasons"|"holdingPeriodSeconds"|"orderSubmitted">,
+ expectedSymbol:string,
+ expectedAssetClass:string,
+ evidence:MacroCrossMarketEvidence,
+ policy:MacroCrossMarketPolicy
+):Pick<HorizonGuardedOpportunityResult,"verdict"|"reasons"|"holdingPeriodSeconds"|"orderSubmitted"> & {macro:ReturnType<typeof assessMacroCrossMarket>} {
+ const macro=assessMacroCrossMarket(evidence,policy);
+ const identityMatches=typeof expectedSymbol==="string"&&expectedSymbol.trim().toUpperCase()===evidence.symbol.trim().toUpperCase()&&expectedAssetClass===evidence.assetClass&&base.holdingPeriodSeconds===evidence.horizonSeconds;
+ const verdict=!identityMatches||macro.status==="BLOCK"||base.verdict==="BLOCK"?"BLOCK":base.verdict==="WAIT"||macro.status==="CAUTION"?"WAIT":"ELIGIBLE_FOR_REVIEW";
+ return {...base,verdict,reasons:[...base.reasons,...(!identityMatches?["Macro evidence symbol, asset class or holding horizon does not match the guarded opportunity"]:[]),...macro.findings.map(x=>x.message)],macro,orderSubmitted:false};
+}
