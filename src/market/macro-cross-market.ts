@@ -10,10 +10,16 @@ export interface MacroFactorObservation {
  zScore:number;
  previousZScore:number;
  observedAt:number;
+ vintageId:string;
  sourceGroups:readonly string[];
 }
 export interface MacroFactorExposure {
  factor:MacroFactor;
+ symbol:string;
+ assetClass:string;
+ horizonSeconds:number;
+ modelVersion:string;
+ calibrationGroupId:string;
  /** Expected instrument return in basis points per one standard-deviation factor move. */
  betaBpsPerSigma:number;
  /** Previous independently validated beta, used only to flag relationship instability. */
@@ -93,7 +99,7 @@ export function assessMacroCrossMarket(e:MacroCrossMarketEvidence,p:MacroCrossMa
  const findings:MacroCrossMarketAssessment["findings"]=[];
  const observationMap=new Map<MacroFactor,MacroFactorObservation>();
  for(const o of e.observations){
-  if(!o||!knownFactors.includes(o.factor)||observationMap.has(o.factor)||!finite(o.zScore)||!finite(o.previousZScore)||Math.abs(o.zScore)>p.maxFactorAbsZScore||!finite(o.observedAt)||o.observedAt>e.now||e.now-o.observedAt>Math.min(e.maxAgeMs,p.maxAgeMs)||!Array.isArray(o.sourceGroups)||o.sourceGroups.some((x:unknown)=>typeof x!=="string"||!x.trim())||new Set(o.sourceGroups).size!==o.sourceGroups.length)return blocked(e,[{severity:"BLOCK",code:"FACTOR_OBSERVATION_INVALID",message:"A factor observation is duplicated, stale, extreme, malformed or has invalid source provenance"}]);
+  if(!o||!knownFactors.includes(o.factor)||observationMap.has(o.factor)||!finite(o.zScore)||!finite(o.previousZScore)||Math.abs(o.zScore)>p.maxFactorAbsZScore||!finite(o.observedAt)||typeof o.vintageId!=="string"||!o.vintageId.trim()||o.observedAt>e.now||e.now-o.observedAt>Math.min(e.maxAgeMs,p.maxAgeMs)||!Array.isArray(o.sourceGroups)||o.sourceGroups.some((x:unknown)=>typeof x!=="string"||!x.trim())||new Set(o.sourceGroups).size!==o.sourceGroups.length)return blocked(e,[{severity:"BLOCK",code:"FACTOR_OBSERVATION_INVALID",message:"A factor observation is duplicated, stale, extreme, malformed or has invalid source provenance"}]);
   if(new Set(o.sourceGroups).size<p.minIndependentSourceGroups)return blocked(e,[{severity:"BLOCK",code:"FACTOR_SOURCE_INDEPENDENCE",message:`Insufficient independent source groups for ${o.factor}`}]);
   if(Math.abs(o.zScore-o.previousZScore)>p.maxFactorChangeZScore)findings.push({severity:"CAUTION",code:"MACRO_SHOCK_DISLOCATION",message:`The ${o.factor} shock changed unusually quickly; verify the release, market repricing and execution conditions`});
   observationMap.set(o.factor,o);
@@ -101,11 +107,10 @@ export function assessMacroCrossMarket(e:MacroCrossMarketEvidence,p:MacroCrossMa
  const required=new Set<MacroFactor>();
  for(const factor of e.requiredFactors){if(!knownFactors.includes(factor)||required.has(factor))return blocked(e,[{severity:"BLOCK",code:"REQUIRED_FACTOR_INVALID",message:"Required macro factors contain an unsupported or duplicate factor"}]);required.add(factor);}
  for(const factor of required)if(!observationMap.has(factor))return blocked(e,[{severity:"BLOCK",code:"REQUIRED_FACTOR_MISSING",message:`Required macro factor ${factor} is missing`}]);
- const exposureMap=new Map<MacroFactor,MacroFactorExposure>();
- let regimeInstability=false;
+ const exposureMap=new Map<MacroFactor,MacroFactorExposure>();\n let regimeInstability=false;\n let calibrationGroupId:string|null=null;
  for(const x of e.exposures){
-  if(!x||!knownFactors.includes(x.factor)||exposureMap.has(x.factor)||!finite(x.betaBpsPerSigma)||!finite(x.previousBetaBpsPerSigma)||!Number.isInteger(x.calibrationSamples)||x.calibrationSamples<p.minCalibrationSamples||!finite(x.calibratedAt)||x.calibratedAt>e.now||e.now-x.calibratedAt>p.maxCalibrationAgeMs||!finite(x.validatedThrough)||x.validatedThrough>e.now||x.validatedThrough<x.calibratedAt||typeof x.regimeId!=="string"||!x.regimeId.trim())return blocked(e,[{severity:"BLOCK",code:"EXPOSURE_CALIBRATION_INVALID",message:"Factor exposure is stale, under-sampled, malformed or unvalidated"}]);
-  const scale=Math.max(Math.abs(x.betaBpsPerSigma),Math.abs(x.previousBetaBpsPerSigma),1);
+  if(!x||!knownFactors.includes(x.factor)||exposureMap.has(x.factor)||x.symbol.trim().toUpperCase()!==e.symbol.trim().toUpperCase()||x.assetClass!==e.assetClass||x.horizonSeconds!==e.horizonSeconds||x.modelVersion!==e.modelVersion||!x.calibrationGroupId.trim()||!finite(x.betaBpsPerSigma)||!finite(x.previousBetaBpsPerSigma)||!Number.isInteger(x.calibrationSamples)||x.calibrationSamples<p.minCalibrationSamples||!finite(x.calibratedAt)||x.calibratedAt>e.now||e.now-x.calibratedAt>p.maxCalibrationAgeMs||!finite(x.validatedThrough)||x.validatedThrough>e.now||x.validatedThrough<x.calibratedAt||typeof x.regimeId!=="string"||!x.regimeId.trim())return blocked(e,[{severity:"BLOCK",code:"EXPOSURE_CALIBRATION_INVALID",message:"Factor exposure is stale, under-sampled, malformed or unvalidated"}]);
+  if(calibrationGroupId===null)calibrationGroupId=x.calibrationGroupId;else if(calibrationGroupId!==x.calibrationGroupId)return blocked(e,[{severity:"BLOCK",code:"CALIBRATION_GROUP_MISMATCH",message:"Factor betas must come from the same jointly calibrated factor model"}]);\n  const scale=Math.max(Math.abs(x.betaBpsPerSigma),Math.abs(x.previousBetaBpsPerSigma),1);
   if(Math.abs(x.betaBpsPerSigma-x.previousBetaBpsPerSigma)/scale*100>p.maxBetaDriftPct||x.regimeId!==e.currentRegimeId)regimeInstability=true;
   exposureMap.set(x.factor,x);
  }
