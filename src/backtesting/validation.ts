@@ -32,12 +32,12 @@ export interface WalkForwardReport {
 
 /**
  * Runs a fixed strategy over sequential, non-overlapping test windows.
- * Strategy parameters must be selected using training data only by the caller.
+ * The trainer receives only each fold's past training data; the returned strategy is evaluated on the following held-out window.
  * This runner deliberately does not optimize parameters on test folds.
  */
 export function runWalkForwardValidation(
   bars: readonly Candle[],
-  strategy: HistoricalStrategy,
+  trainStrategy: (trainingBars: readonly Candle[], foldIndex: number) => HistoricalStrategy,
   backtest: BacktestConfig,
   config: WalkForwardConfig
 ): WalkForwardReport {
@@ -61,8 +61,10 @@ export function runWalkForwardValidation(
   let testStart = config.trainingBars;
   while (testStart + config.testBars <= bars.length) {
     const testEnd = testStart + config.testBars;
+    const trainingWindow = bars.slice(0, testStart);
     const testWindow = bars.slice(testStart - 1, testEnd);
-    const result = runChronologicalBacktest(testWindow, strategy, backtest);
+    const foldStrategy = trainStrategy(trainingWindow, folds.length + 1);
+    const result = runChronologicalBacktest(testWindow, foldStrategy, backtest);
     folds.push({
       index: folds.length + 1,
       trainStart: 0,
