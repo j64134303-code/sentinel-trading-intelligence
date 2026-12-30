@@ -13,7 +13,10 @@ const strategy = (visible: readonly Candle[]) => visible.length % 4 === 0
   : null;
 
 test("walk-forward validation creates sequential held-out test folds", () => {
-  const result = runWalkForwardValidation(bars,strategy,config,{
+  const result = runWalkForwardValidation(bars,(training, fold) => {
+    assert.equal(training.length, 10 + (fold - 1) * 5);
+    return strategy;
+  },config,{
     trainingBars:10,testBars:5,stepBars:5,minimumTradesPerFold:0,minimumFolds:3,
     minimumProfitableFoldPct:0,maximumMedianDrawdownPct:100
   });
@@ -24,7 +27,7 @@ test("walk-forward validation creates sequential held-out test folds", () => {
 });
 
 test("walk-forward refuses to label insufficient evidence as a pass", () => {
-  const result = runWalkForwardValidation(bars,() => null,config,{
+  const result = runWalkForwardValidation(bars,() => () => null,config,{
     trainingBars:20,testBars:5,stepBars:5,minimumTradesPerFold:1,minimumFolds:3,
     minimumProfitableFoldPct:50,maximumMedianDrawdownPct:20
   });
@@ -34,7 +37,7 @@ test("walk-forward refuses to label insufficient evidence as a pass", () => {
 });
 
 test("walk-forward can fail a strategy that misses predeclared thresholds", () => {
-  const result = runWalkForwardValidation(bars,visible => ({
+  const result = runWalkForwardValidation(bars,() => visible => ({
     side:"LONG",stopPrice:visible[visible.length-1].close-10,targetPrice:visible[visible.length-1].close+1
   }),config,{
     trainingBars:5,testBars:5,stepBars:5,minimumTradesPerFold:0,minimumFolds:2,
