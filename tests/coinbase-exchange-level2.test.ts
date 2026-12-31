@@ -18,7 +18,7 @@ test("subscription requests public L2 and heartbeat channels", () => {
 test("requires snapshot before updates and reconstructs absolute level sizes", () => {
   const b = book();
   assert.equal(b.apply(update([["buy", "100", "7"]]), T0).status, "HALTED");
-  assert.equal(b.apply(snapshot(), 1_100).status, "APPLIED");
+  assert.equal(b.apply(snapshot(), T0 + 100).status, "APPLIED");
   const result = b.apply(update([["buy", "100", "7"], ["sell", "102", "0"]]), T0 + 200);
   assert.equal(result.status, "APPLIED");
   assert.deepEqual(result.book?.bids[0], { price: 100, quantity: 7 });
@@ -29,7 +29,7 @@ test("requires snapshot before updates and reconstructs absolute level sizes", (
 
 test("heartbeat sequence gap halts and clears book", () => {
   const b = book();
-  b.apply(snapshot(), 1_000);
+  b.apply(snapshot(), T0);
   assert.equal(b.apply(heartbeat(10), T0 + 100).status, "APPLIED");
   const gap = b.apply(heartbeat(12), T0 + 200);
   assert.equal(gap.status, "HALTED");
@@ -39,13 +39,13 @@ test("heartbeat sequence gap halts and clears book", () => {
 
 test("invalid or crossed snapshot is rejected", () => {
   const b = book();
-  assert.equal(b.apply(snapshot([["102", "1"]], [["101", "1"]]), 1_000).status, "HALTED");
+  assert.equal(b.apply(snapshot([["102", "1"]], [["101", "1"]]), T0).status, "HALTED");
   assert.equal(b.getStatus().status, "HALTED");
 });
 
 test("malformed update cannot partially mutate the book", () => {
   const b = book();
-  b.apply(snapshot(), 1_000);
+  b.apply(snapshot(), T0);
   const result = b.apply(update([["buy", "100", "8"], ["sideways", "99", "2"]]), T0 + 100);
   assert.equal(result.status, "HALTED");
   assert.equal(b.getStatus().status, "HALTED");
@@ -53,19 +53,19 @@ test("malformed update cannot partially mutate the book", () => {
 
 test("disconnect invalidates the book and requires a new snapshot", () => {
   const b = book();
-  b.apply(snapshot(), 1_000);
+  b.apply(snapshot(), T0);
   b.onDisconnect();
   assert.equal(b.getStatus().status, "HALTED");
-  assert.equal(b.apply(update([["buy", "100", "3"]]), 1_100).status, "HALTED");
-  assert.equal(b.apply(snapshot(), 1_200).status, "APPLIED");
+  assert.equal(b.apply(update([["buy", "100", "3"]]), T0 + 100).status, "HALTED");
+  assert.equal(b.apply(snapshot(), T0 + 200).status, "APPLIED");
 });
 
 test("stale book or missing heartbeat fails closed", () => {
   const b = book();
-  b.apply(snapshot(), 1_000);
+  b.apply(snapshot(), T0);
   assert.equal(b.checkHealth(T0 + 100).status, "HALTED");
   const c = book();
-  c.apply(snapshot(), 1_000);
+  c.apply(snapshot(), T0);
   c.apply(heartbeat(1), T0 + 100);
   assert.equal(c.checkHealth(T0 + 5_000).status, "HALTED");
 });
