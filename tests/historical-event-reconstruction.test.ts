@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {reconstructHistoricalEvent,type HistoricalEventReplay,type HistoricalEventReplayPolicy} from "../src/market/historical-event-reconstruction.ts";
+import {reconstructHistoricalEvent,type HistoricalEventReplay,type HistoricalEventReplayPolicy,type ReconstructionObservation} from "../src/market/historical-event-reconstruction.ts";
 const release=1_800_000_000_000,asOf=release+60_000;
 const policy:HistoricalEventReplayPolicy={maximumAgeMs:86_400_000,maximumObservations:100,minimumObservationsPerPhase:2,minimumIndependentSourceGroups:2,maximumSpreadBps:100};
-function make():HistoricalEventReplay{
+function make():Omit<HistoricalEventReplay,"observations">&{observations:ReconstructionObservation[]}{
  const rows=[];
  for(const [phase,offset,mid] of [["PRE_EVENT",-30000,1.1],["PRE_EVENT",-20000,1.101],["RELEASE",1000,1.105],["RELEASE",2000,1.106],["POST_EVENT",30000,1.104],["POST_EVENT",40000,1.103]] as const)
   rows.push({id:phase+offset,symbol:"EURUSD",assetClass:"FOREX" as const,phase,observedAt:release+offset,availableAt:release+offset+10,bid:mid-0.00005,ask:mid+0.00005,sourceGroups:["feed-a","feed-b"],vintageId:"v-"+offset});
