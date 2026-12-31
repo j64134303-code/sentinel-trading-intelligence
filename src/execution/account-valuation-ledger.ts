@@ -77,7 +77,7 @@ export function assessAccountValuation(state:AccountValuationState,policy:Accoun
  const positionEquity=active.reduce((n,m)=>n+m.equityContributionMinor,0);
  const unrealised=active.reduce((n,m)=>n+m.unrealisedPnlMinor,0);
  const margin=active.reduce((n,m)=>n+m.marginRequiredMinor,0);
- if(![cashAccount,positionEquity,unrealised,margin].every(Number.isSafeInteger))reasons.push("Account valuation arithmetic overflow");
- const status:AccountValuationReport["status"]=reasons.length?"INCOMPLETE":"COMPLETE";
+ if(![cashAccount,positionEquity,unrealised,margin,cashAccount+positionEquity].every(Number.isSafeInteger))reasons.push("Account valuation arithmetic overflow");
+ const status:AccountValuationReport["status"]=state.halted?"HALT":reasons.length?"INCOMPLETE":"COMPLETE";
  return {status,accountId:state.accountId,accountCurrency:state.accountCurrency,...(status==="COMPLETE"?{cashAccountCurrencyMinor:cashAccount,positionEquityContributionMinor:positionEquity,equityMinor:cashAccount+positionEquity,unrealisedPnlMinor:unrealised,marginRequiredMinor:margin}:{}),reasons:[...new Set(reasons)],asOf:now};
 }
