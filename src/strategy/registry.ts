@@ -7,12 +7,14 @@ export interface StrategyRecord {
   timeframes: string[];
   createdAt: number;
   metrics?: { trades: number; expectancyR: number; maxDrawdownPct: number; profitFactor: number; };
+  promotionGateStatus?: "ELIGIBLE_FOR_DEMO" | "BLOCKED" | "INCONCLUSIVE";
 }
 const order: StrategyStage[] = ["RESEARCH", "BACKTESTED", "OUT_OF_SAMPLE", "WALK_FORWARD", "DEMO", "APPROVED"];
 export function canPromoteStrategy(strategy: StrategyRecord, next: StrategyStage): boolean {
   const current = order.indexOf(strategy.stage);
   const target = order.indexOf(next);
   if (current < 0 || target !== current + 1 || !strategy.id.trim() || !strategy.version.trim()) return false;
+  if (next === "DEMO" && strategy.promotionGateStatus !== "ELIGIBLE_FOR_DEMO") return false;
   if (next === "APPROVED") {
     const m = strategy.metrics;
     return Boolean(m && m.trades >= 100 && Number.isFinite(m.expectancyR) && m.expectancyR > 0 &&
