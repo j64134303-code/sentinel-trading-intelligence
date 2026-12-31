@@ -48,7 +48,8 @@ export interface AccountingState {
   halted: boolean;
   haltReasons: readonly string[];
   specialistSettlements?:readonly {eventId:string;kind:string;cashFlows:readonly {currency:string;amountMinor:number}[];assetDelta?:{instrument:string;quantity:number};occurredAt:number}[];
-  marginRequirements?:readonly {instrument:string;venue:string;currency:string;initialMarginMinor:number;maintenanceMarginMinor:number;observedAt:number;sourceEventId:string}[];\n  specialistPositions?:readonly {kind:string;instrument:string;quantity:number;quoteCurrency:string;averagePrice:number;venue:string;observedAt:number;contract:Readonly<Record<string,string|number>>;sourceEventId:string}[];
+  marginRequirements?:readonly {instrument:string;venue:string;currency:string;initialMarginMinor:number;maintenanceMarginMinor:number;observedAt:number;sourceEventId:string}[];
+  specialistPositions?:readonly {kind:string;instrument:string;quantity:number;quoteCurrency:string;averagePrice:number;venue:string;observedAt:number;contract:Readonly<Record<string,string|number>>;sourceEventId:string}[];
 }
 export interface AccountingDecision {
   accepted: boolean;
@@ -95,7 +96,8 @@ export function applyAcceptedBrokerEvent(state:AccountingState,event:BrokerEvent
   let fees=[...state.fees];
   let realisedPnl=[...state.realisedPnl];
   let specialistSettlements=[...(state.specialistSettlements??[])];
-  let marginRequirements=[...(state.marginRequirements??[])];\n  let specialistPositions=[...(state.specialistPositions??[])];
+  let marginRequirements=[...(state.marginRequirements??[])];
+  let specialistPositions=[...(state.specialistPositions??[])];
   try {
     if (event.type==="ORDER_ACKNOWLEDGED" || event.type==="PARTIAL_FILL" || event.type==="FILL" || event.type==="CANCELLED" || event.type==="REJECTED" || event.type==="FEE_CHARGED") {
       const id=event.clientOrderId??"";
