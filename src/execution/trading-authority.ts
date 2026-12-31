@@ -41,7 +41,7 @@ function validate(p:TradeProposal,policy:TradingAuthorityPolicy,now:number):stri
   policy.maxEstimatedNotional<=0||policy.maxDailyDrawdownPct<=0||policy.currentDailyDrawdownPct<0||
   typeof policy.enabled!=="boolean"||typeof policy.killSwitchActive!=="boolean"||
   typeof policy.riskGuardianPassed!=="boolean"||typeof policy.marketDataFresh!=="boolean"||
-  typeof policy.accountReconciled!=="boolean"||!Array.isArray(policy.allowedSymbols)) {
+  typeof policy.accountReconciled!=="boolean"||!["AUTOMATIC","APPROVAL_REQUIRED"].includes(policy.mode)||!Array.isArray(policy.allowedSymbols)||!policy.allowedSymbols.every(x=>typeof x==="string"&&x.trim())) {
   return ["Proposal or authority policy is malformed, non-finite or expired"];
  }
  if(!policy.enabled)reasons.push("Trading authority is disabled");
@@ -62,7 +62,6 @@ export function evaluateTradeAuthority(p:TradeProposal,policy:TradingAuthorityPo
  const reasons=validate(p,policy,now);
  if(reasons.length)return {status:"BLOCKED",reasons,maySubmitOrder:false};
  if(policy.mode==="AUTOMATIC")return {status:"AUTO_AUTHORIZED",reasons:["Within pre-approved automatic-trading limits"],maySubmitOrder:false};
- if(policy.mode!=="APPROVAL_REQUIRED")return {status:"BLOCKED",reasons:["Unknown trading mode"],maySubmitOrder:false};
  const proposalFingerprint=fingerprintTradeProposal(p);
  if(!approval)return {status:"AWAITING_APPROVAL",reasons:["User approval is required for this exact proposal"],proposalFingerprint,maySubmitOrder:false};
  const valid=approval.proposalId===p.proposalId&&approval.proposalRevision===p.revision&&
