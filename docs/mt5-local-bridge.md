@@ -7,10 +7,10 @@ This is the local companion process required by `Mt5ReadOnlyClient`. It runs bes
 - Binds only to `127.0.0.1`; refuses wildcard/LAN/public bind addresses.
 - Requires a bearer token of at least 32 characters, read from `SENTINEL_MT5_BRIDGE_TOKEN`.
 - Authenticates every route, including health.
-- Implements only GET `/health`, `/account`, and `/tick?symbol=...`.
+- Implements only GET `/health`, `/account`, `/tick?symbol=...`, and `/candles?symbol=...&timeframe=...&count=...`.
 - Rejects POST/PUT/PATCH/DELETE and unknown routes.
 - Contains no `order_send`, order modification, close-position, transfer, or withdrawal calls.
-- Returns explicit account mode: DEMO, CONTEST, or REAL. Unknown modes fail closed.
+- Returns explicit account mode: DEMO, CONTEST, or REAL. Unknown modes fail closed. The Sentinel market-data adapter accepts DEMO only.
 - Does not log request paths, query strings, account data, or authorization headers.
 - Does not expose CORS or a public network listener.
 
@@ -32,8 +32,8 @@ Run bridge unit tests with:
 python -m unittest discover -s tests/mt5-bridge -v
 ```
 
-The tests use a fake MT5 module and local ephemeral HTTP server. They verify authentication, demo-mode serialization, quote validation, loopback binding, and rejection of mutating methods. They do not prove connectivity to a real broker terminal. A real integration test must be performed later on a Windows machine with a broker demo account.
+The tests use a fake MT5 module and local ephemeral HTTP server. They verify authentication, demo-mode serialization, quote and candle validation, chronological OHLC history, invalid requests, loopback binding, and rejection of mutating methods. They do not prove connectivity to a real broker terminal. A real integration test must be performed later on a Windows machine with a broker demo account.
 
 ## Current status
 
-The bridge source and mock tests are implemented in the repository. No real terminal, broker account, or live quote has been connected or verified. No demo orders are supported. Live-money trading remains disabled.
+The bridge source and mock tests are implemented in the repository. No real terminal, broker account, or live quote has been connected or verified. Historical candle reads request closed bars only; the still-forming bar is excluded. The TypeScript adapter maps MT5 quotes and candles into the shared provider interface and refuses non-DEMO account modes. No demo orders are supported. Live-money trading remains disabled.
