@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {scanAcrossProviders} from "../src/market/provider-opportunity-orchestrator.ts";
+import type {MarketDataProvider,ProviderCandle} from "../src/market/oanda-market-data-provider.ts";
+
+const now=Date.parse("2026-12-31T12:00:00Z");
+const bars:ProviderCandle[]=Array.from({length:40},(_,i)=>{const p=1.1+i*0.0001;return {time:now-(40-i)*60_000,open:p-0.00005,high:p+0.0001,low:p-0.0001,close:p,volume:100,complete:true};});
+function provider(id:string,group:string,bid:number,fail=false):MarketDataProvider{
+ return {providerId:id,independenceGroup:group,
+  async quote(accountId,instrument,receivedAt){assert.ok(accountId.length>0);return {providerId:id,providerGroup:group,symbol:instrument,bid,ask:bid+0.0001,eventAt:receivedAt-100,receivedAt};},
+  async candles(){if(fail)throw new Error("feed down");return bars;}
+ };
+}
+const request={instrument:"EUR_USD",granularity:"M1" as const,candleCount:40,now,maxCandleAgeMs:120_000};
+test("orchestrator keeps account identity and provider-specific prices separate",async()=>{
+ const a=provider("feed-a","venue-a",1.1),b=provider("feed-b","venue-b",1.10002);
+ const result=await scanAcrossProviders([{provider:a,accountId:"account-A"},{provider:b,accountId:"account-B"}],request);
+ assert.equal(result.providerCount,2);assert.equal(result.independentGroups,2);assert.equal(result.providerConsensusSafe,true);
+ assert.equal(result.opportunities[0]?.accountId,"account-A");assert.equal(result.opportunities[1]?.accountId,"account-B");
+ assert.equal(result.opportunities[0]?.opportunity.decision,"NO_TRADE"); // stale candle fixture is deliberately older than the allowed window.
+});
+test("single provider cannot authorize a scan",async()=>{
+ const result=await scanAcrossProviders([{provider:provider("one","one",1.1),accountId:"A"}],request);
+ assert.equal(result.status,"NO_TRADE");assert.equal(result.providerConsensusSafe,false);assert.match(result.reasons.join(" "),/two independent/);
+});
+test("partial provider outage blocks all recommendations",async()=>{
+ const result=await scanAcrossProviders([{provider:provider("one","one",1.1),accountId:"A"},{provider:provider("two","two",1.1,true),accountId:"B"}],request);
+ assert.equal(result.status,"NO_TRADE");assert.equal(result.opportunities.length,0);assert.equal(result.rejectedProviders.length,1);
+});
+test("duplicate provider IDs and missing account identity are rejected before calls",async()=>{
+ const p=provider("same","venue",1.1);
+ const duplicate=await scanAcrossProviders([{provider:p,accountId:"A"},{provider:p,accountId:"B"}],request);
+ assert.match(duplicate.reasons.join(" "),/Duplicate provider/);
+ const missing=await scanAcrossProviders([{provider:p,accountId:" "},{provider:provider("two","two",1.1),accountId:"B"}],request);
+ assert.match(missing.reasons.join(" "),/explicit account/);
+});
+test("divergent independent prices fail consensus and prevent scanning",async()=>{
+ const result=await scanAcrossProviders([{provider:provider("one","one",1.1),accountId:"A"},{provider:provider("two","two",1.11),accountId:"B"}],request);
+ assert.equal(result.providerConsensusSafe,false);assert.equal(result.opportunities.length,0);
+});
