@@ -16,6 +16,10 @@ A broker-neutral, safety-first trading intelligence foundation. This repository 
 - Conservative risk guardian and decision screening.
 - Automated typecheck and test workflow.
 
+## Free global trading-resource audit
+
+See [free global resource audit](docs/free-global-resource-audit.md) for reviewed open-source trading engines, official free market/macro/filings data, free-tier market APIs, research tools, licensing and provenance cautions, and a staged adoption order. The catalogue is research only: no provider is considered integrated or production-safe until its own adapter passes Sentinel's provenance, freshness, sequence, licensing and recovery tests.
+
 ## System-by-system quality and competitive benchmark
 
 See [system acceptance matrix and competitive benchmark](docs/system-by-system-acceptance-and-competitive-benchmark.md) for specialist responsibilities, asset-class acceptance requirements, timeframe gates, competitor comparisons, verified gaps and release criteria. It distinguishes implemented code from unit-tested, integration-tested, paper-verified and production-verified capability.
