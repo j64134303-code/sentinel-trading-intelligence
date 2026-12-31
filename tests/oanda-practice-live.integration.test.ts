@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { OandaReadOnlyClient } from "../src/execution/oanda-readonly-client.ts";
 import { OandaMarketDataProvider } from "../src/market/oanda-market-data-provider.ts";
 
-test("real OANDA Practice connection: account, quote and candles (read-only)", async () => {
+test("real OANDA Practice connection: account, quote and candles (read-only)", { skip: !process.env.OANDA_PRACTICE_TOKEN || !process.env.OANDA_PRACTICE_ACCOUNT_ID }, async () => {
   const token = process.env.OANDA_PRACTICE_TOKEN;
   const accountId = process.env.OANDA_PRACTICE_ACCOUNT_ID;
   const instrument = process.env.OANDA_PRACTICE_INSTRUMENT ?? "EUR_USD";
