@@ -65,7 +65,7 @@ The production ingress path is now explicitly composed:
 
 ### Signed webhook contract
 
-The HTTP adapter must preserve the exact raw request bytes and pass these headers to the verifier:
+The HTTP adapter must preserve the exact raw request bytes (as a byte array or unchanged UTF-8 string) and pass these headers to the verifier. The verifier authenticates the original bytes before strict UTF-8 decoding and JSON parsing:
 
 - `x-sentinel-key-id`: configured credential key identifier.
 - `x-sentinel-timestamp`: Unix timestamp in milliseconds (13 decimal digits).
