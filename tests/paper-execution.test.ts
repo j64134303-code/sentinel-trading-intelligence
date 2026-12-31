@@ -9,7 +9,7 @@ const order=(overrides:Partial<PaperIOCOrder>={}):PaperIOCOrder=>({
 });
 const book=(overrides:Partial<PaperBookSnapshot>={}):PaperBookSnapshot=>({
   snapshotId:"book-001",providerId:"feed-a",providerGroup:"vendor-a",symbol:"EURUSD",
-  eventAt:9_000,receivedAt:9_500,sequence:7,
+  eventAt:9_000,receivedAt:9_500,sequence:7,authenticationProof:"signed-book",
   bids:[{price:99.9,quantity:10},{price:99.8,quantity:10}],
   asks:[{price:100.1,quantity:2},{price:100.2,quantity:5}],
   ...overrides
