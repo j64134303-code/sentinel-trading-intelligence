@@ -129,7 +129,7 @@ export function simulatePaperIOC(
     orderId: order.orderId, snapshotId: book.snapshotId, fills, filledQuantity, remainingQuantity: remaining,
     averageFillPrice, grossNotional, commission,
     totalCostOrProceeds: order.side === "BUY" ? grossNotional + commission : grossNotional - commission,
-    reasons, remainderAction: remaining > 0 && filledQuantity > 0 ? "CANCELLED_IOC" : "NONE",
+    reasons, remainderAction: remaining > 0 ? "CANCELLED_IOC" : "NONE",
     isPaperOnly: true, canSubmitLiveOrder: false
   };
 }
