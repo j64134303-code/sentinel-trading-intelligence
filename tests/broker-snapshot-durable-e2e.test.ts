@@ -13,8 +13,8 @@ class Db implements BrokerAccountingSqlDatabase{
    let rows:Record<string,unknown>[]=[];let rowCount=0;
    if(sql.startsWith("SELECT last_sequence"))rows=[{...this.cursor}];
    else if(sql.startsWith("SELECT state_json"))rows=this.state===null?[]:[{state_json:this.state}];
-   else if(sql.startsWith("SELECT snapshot_id"))rows=this.audits.has(String(params[2]))?[{snapshot_id:String(params[2])}]:[];\n   else if(sql.startsWith("SELECT status,checked_at,account_sequence")){const latest=[...this.audits.values()].at(-1) as {status:string;checkedAt:number;snapshotSequence:number}|undefined;rows=latest?[{status:latest.status,checked_at:latest.checkedAt,account_sequence:0}]:[];}
-   else if(sql.startsWith("INSERT INTO sentinel_broker_reconciliation")){this.audits.set(String(params[2]),JSON.parse(String(params[8])));rowCount=1;}
+   else if(sql.startsWith("SELECT snapshot_id"))rows=this.audits.has(String(params[2]))?[{snapshot_id:String(params[2])}]:[];\n   else if(sql.startsWith("SELECT status,checked_at,account_sequence")){const latest=[...this.audits.values()].at(-1) as {status:string;checkedAt:number;accountSequence:number}|undefined;rows=latest?[{status:latest.status,checked_at:latest.checkedAt,account_sequence:latest.accountSequence}]:[];}
+   else if(sql.startsWith("INSERT INTO sentinel_broker_reconciliation")){this.audits.set(String(params[2]),{status:String(params[5]),checkedAt:Number(params[6]),accountSequence:Number(params[4]),result:JSON.parse(String(params[8]))});rowCount=1;}
    else if(sql.startsWith("UPDATE sentinel_broker_accounting_state")){this.state=JSON.parse(String(params[2]));rowCount=1;}
    else throw new Error("Unexpected SQL "+sql);
    return {rows:rows as Row[],rowCount};
@@ -42,6 +42,8 @@ test("mismatch is durably HALTED and a repeated snapshot cannot clear it",async(
  const result=await ingestAuthenticatedBrokerSnapshot(x.raw,x.headers,credential,store,metrics,now);
  assert.equal(result.status,"HALTED");assert.equal((db.state as AccountingState).halted,true);
  assert.equal(db.audits.size,1);
+ const readiness=await store.loadExecutionReadiness("broker","acct",now+100,30000);
+ assert.equal(readiness.status,"HALT");assert.equal(readiness.permitsNewExposure,false);
 });
 test("snapshot replay and persistence failure never report a false reconciliation",async()=>{
  const db=new Db();db.state=initial;const store=new PostgresBrokerReconciliationStore(db),x=request();
