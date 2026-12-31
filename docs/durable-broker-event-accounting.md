@@ -40,3 +40,14 @@ The durable adapter remains a SQL contract, not a live database connection. The 
 Broker snapshot reconciliation can compare these specialist records, including contract evidence, instead of comparing only generic linear positions. Missing, extra or differing specialist records halt reconciliation. The reconciliation result still never authorises new exposure.
 
 `src/portfolio/currency-precision.ts` converts major-unit cashflows to integer minor units only when the caller supplies the currency's explicit minor-unit digit count and the amount is exactly representable. It rejects silent rounding and missing currency precision. This is not FX conversion; cross-currency conversion still requires the independently authenticated FX evidence and policy in the specialist accounting layer.
+
+## Calculator-to-ledger adapters
+
+`src/execution/specialist-settlement-event.ts` is the explicit bridge between specialist calculation outputs and the ordered broker ledger:
+
+- Forex and spot fill calculations are translated into signed cash legs and, for spot, an explicit asset delivery delta.
+- Futures variation, perpetual funding, CFD cash settlement, option expiry, bond coupon/maturity, borrow, financing, taxes and corporate-action cashflows can use the generic specialist settlement builder.
+- All major-unit amounts require explicit currency precision and exact conversion to integer minor units. A missing precision or any amount that would need rounding is rejected.
+- Verified venue margin requirements use a separate builder and produce a margin-only event, never a cash movement.
+
+These builders require an already authenticated broker/provider context. They do not authenticate a provider, submit orders, create a broker connection, or claim that a calculated cashflow has settled. The durable event store remains the final ordered, idempotent, transaction-backed write boundary.
