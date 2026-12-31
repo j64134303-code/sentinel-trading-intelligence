@@ -48,8 +48,8 @@ export class PostgresPaperAccountStore {
     return decision;
    }
    const fingerprint=hash({order,result,instrument});
-   await tx.query(`INSERT INTO sentinel_private.paper_account_events(account_id,account_sequence,order_id,result_fingerprint,order_payload,execution_result,state_after)
-    VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb)`,[accountId,decision.state.sequence,order.orderId,fingerprint,JSON.stringify(order),JSON.stringify(result),JSON.stringify(decision.state)]);
+   await tx.query(`INSERT INTO sentinel_private.paper_account_events(account_id,account_sequence,order_id,result_fingerprint,order_payload,execution_result,instrument_payload,state_after)
+    VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb,$8::jsonb)`,[accountId,decision.state.sequence,order.orderId,fingerprint,JSON.stringify(order),JSON.stringify(result),JSON.stringify(instrument),JSON.stringify(decision.state)]);
    const updated=await tx.query("UPDATE sentinel_private.paper_accounts SET account_sequence=$2,account_state=$3::jsonb,halted=FALSE,updated_at=now() WHERE account_id=$1 AND account_sequence=$4",
     [accountId,decision.state.sequence,JSON.stringify(decision.state),state.sequence]);
    if(updated.rowCount!==1)throw new Error("Paper account compare-and-swap failed; transaction rolled back");
