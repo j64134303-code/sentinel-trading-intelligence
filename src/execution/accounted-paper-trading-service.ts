@@ -7,7 +7,7 @@ export interface PaperAccountExecutionStore {
  apply(accountId:string,order:PaperIOCOrder,result:PaperExecutionResult,instrument:PaperInstrumentSpec,policy:PaperAccountPolicy,now:number):Promise<PaperAccountDecision>;
 }
 export type AccountedPaperTradeResult =
- | {status:"TRADE_NOT_PAPER_EXECUTED";personal:PersonalPaperTradeResult;account:null;reasons:string[]}
+ | {status:"TRADE_NOT_PAPER_EXECUTED"|"ACCOUNT_LEDGER_UNAVAILABLE";personal:PersonalPaperTradeResult|null;account:null;reasons:string[]}
  | {status:"ACCOUNT_LEDGER_APPLIED"|"ACCOUNT_LEDGER_DUPLICATE"|"ACCOUNT_LEDGER_REJECTED";personal:PersonalPaperTradeResult;account:PaperAccountDecision;reasons:string[]};
 
 /**
@@ -24,7 +24,7 @@ export class SentinelAccountedPaperTradingService {
   this.personal=personal;this.accounts=accounts;this.instrument=instrument;this.accountPolicy=accountPolicy;
  }
  async evaluate(request:PersonalPaperTradeRequest,account:PaperAccountState):Promise<AccountedPaperTradeResult>{
-  if(account.accountId!==request.proposal.accountId)return {status:"TRADE_NOT_PAPER_EXECUTED",personal:{status:"ORDER_MISMATCH",authority:{status:"BLOCKED",reasons:["Paper account does not match authorized proposal account"]} as never,paper:null,reasons:["Paper account does not match authorized proposal account"]},account:null,reasons:["Paper account does not match authorized proposal account"]};
+  if(account.accountId!==request.proposal.accountId)return {status:"TRADE_NOT_PAPER_EXECUTED",personal:null,account:null,reasons:["Paper account does not match authorized proposal account"]};
   const personal=await this.personal.evaluate(request);
   if(personal.status!=="PAPER_EVALUATED"||!personal.paper.execution||
    !["EXECUTED","NO_FILL","PARTIAL_FILL","DUPLICATE"].includes(personal.paper.status))
@@ -34,7 +34,7 @@ export class SentinelAccountedPaperTradingService {
    return {status:decision.duplicate?"ACCOUNT_LEDGER_DUPLICATE":decision.accepted?"ACCOUNT_LEDGER_APPLIED":"ACCOUNT_LEDGER_REJECTED",
     personal,account:decision,reasons:decision.reasons};
   }catch(error){
-   return {status:"ACCOUNT_LEDGER_REJECTED",personal,account:{accepted:false,duplicate:false,state:{...account,halted:true,haltReasons:[...new Set([...account.haltReasons,"Account persistence failed; reconciliation required"])]},realisedPnlMinor:0,feesMinor:0,marginUsedMinor:0,availableMarginMinor:0,reasons:[error instanceof Error?error.message:"Account persistence failed"]},reasons:["Paper execution journal may already contain this order; retry/reconcile by order ID before any further trading"]};
+   return {status:"ACCOUNT_LEDGER_UNAVAILABLE",personal,account:null,reasons:[error instanceof Error?error.message:"Account persistence failed","Paper execution journal may already contain this order; reconcile by order ID before retrying"]};
   }
  }
 }
