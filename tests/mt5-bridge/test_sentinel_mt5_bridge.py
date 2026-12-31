@@ -1,10 +1,13 @@
 import json
+import pathlib
+import sys
 import threading
 import unittest
 from types import SimpleNamespace
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "bridge" / "mt5"))
 from sentinel_mt5_bridge import build_server
 
 TOKEN = "unit-test-token-with-at-least-thirty-two-characters"
