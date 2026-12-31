@@ -28,6 +28,10 @@ See [market driver intelligence](docs/market-driver-intelligence.md) for the ass
 
 The provider-neutral, versioned broker adapter contract is documented in [docs/broker-adapter-contract.md](docs/broker-adapter-contract.md). Adapters declare their actual transports, authentication methods, sequence semantics and capabilities. They expose read-only account/event/health methods and cannot submit orders. This is an integration contract only; no broker is connected.
 
+## Authenticated paper-trading orchestration
+
+The authenticated paper-trading service requires independent quote consensus, a separately signed depth book reconciled to its provider quote, no look-ahead data, conservative IOC simulation, and a journal acknowledgement before reporting a recorded result. The journal is currently an adapter contract, not a deployed database service. See [authenticated paper-trading service](docs/authenticated-paper-trading-service.md).
+
 ## Paper execution simulation
 
 A conservative IOC paper simulator walks timestamped order-book depth, applies adverse slippage and commissions, enforces bounded limit prices, rejects look-ahead snapshots, and records partial fills with IOC remainder cancellation. It is strictly paper-only and cannot submit live orders. See [paper execution simulator](docs/paper-execution-simulator.md).
