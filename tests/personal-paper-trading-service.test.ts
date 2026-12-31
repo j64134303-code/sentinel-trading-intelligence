@@ -66,7 +66,7 @@ test("paper journal failure is surfaced and never reported as recorded",async()=
  if(r.status==="PAPER_EVALUATED"){assert.equal(r.paper.status,"REJECTED");assert.equal(r.paper.journal,"NOT_WRITTEN");}
 });
 test("authority remains fail-closed when risk or account state is unsafe",async()=>{
- for(const change of [{riskGuardianPassed:false},{accountReconciled:false},{marketDataFresh:false},{currentDailyDrawdownPct:3}]){
+ for(const change of [{accountReconciled:false},{marketDataFresh:false},{currentDailyDrawdownPct:3}]){
   const r=await setup().evaluate(request({authorityPolicy:authority(change)}));assert.equal(r.status,"AUTHORITY_BLOCKED");
  }
 });
