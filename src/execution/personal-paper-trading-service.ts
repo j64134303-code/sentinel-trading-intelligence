@@ -21,7 +21,8 @@ export type PersonalPaperTradeResult =
  * multi-source paper execution lifecycle. This service has no live-order path.
  */
 export class SentinelPersonalPaperTradingService {
- constructor(private readonly paper:SentinelPaperTradingService) {}
+ private readonly paper:SentinelPaperTradingService;
+ constructor(paper:SentinelPaperTradingService) { this.paper=paper; }
  async evaluate(request:PersonalPaperTradeRequest):Promise<PersonalPaperTradeResult> {
   const authority=evaluateTradeAuthority(request.proposal,request.authorityPolicy,request.now,request.approval);
   if(authority.status==="BLOCKED")return {status:"AUTHORITY_BLOCKED",authority,paper:null,reasons:authority.reasons};
