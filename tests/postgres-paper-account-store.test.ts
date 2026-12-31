@@ -16,7 +16,7 @@ class FakeDb implements PaperJournalSqlDatabase {
    }
    if(sql.includes("SELECT account_id,account_sequence,account_state")){
     if(!this.row||this.row.accountId!==params[0])return {rows:[],rowCount:0};
-    return {rows:[{account_id:this.row.accountId,account_sequence:this.row.sequence,account_state:this.row} as Row],rowCount:1};
+    return {rows:[{account_id:this.row.accountId,account_sequence:this.row.sequence,account_state:this.row} as unknown as Row],rowCount:1};
    }
    if(sql.includes("INSERT INTO sentinel_paper_account_events")){
     this.events.push(params);return {rows:[],rowCount:1};
