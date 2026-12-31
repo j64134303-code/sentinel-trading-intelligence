@@ -21,3 +21,9 @@ test("specialist position events require complete product-specific contract evid
  const future={kind:"FUTURE" as const,instrument:"ES",quantity:1,contractMultiplier:50,quoteCurrency:"USD",averagePrice:5000,venue:"CME",observedAt:120,expiryAt:110};
  assert.equal(acceptBrokerEvent(state,{...event,type:"SPECIALIST_POSITION_RECONCILED",specialistPosition:future},130,1000).halt,true);
 });
+
+test("untrusted runtime payloads cannot bypass specialist product enums",()=>{
+ const option={kind:"OPTION" as const,instrument:"AAPL-C",quantity:1,contractMultiplier:100,quoteCurrency:"USD",averagePrice:5,venue:"OPRA",observedAt:120,right:"CALL" as const,exercise:"EUROPEAN" as const,settlement:"CASH" as const,strike:100,expiryAt:1000};
+ assert.equal(acceptBrokerEvent(state,{...event,type:"SPECIALIST_POSITION_RECONCILED",specialistPosition:{...option,exercise:"INVALID" as never}},130,1000).halt,true);
+ assert.equal(acceptBrokerEvent(state,{...event,type:"SPECIALIST_SETTLEMENT",settlementKind:"UNSUPPORTED" as never,cashFlows:[{currency:"USD",amountMinor:100}]},130,1000).halt,true);
+});
