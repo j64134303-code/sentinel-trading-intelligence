@@ -32,6 +32,10 @@ See [market driver intelligence](docs/market-driver-intelligence.md) for the ass
 
 The provider-neutral, versioned broker adapter contract is documented in [docs/broker-adapter-contract.md](docs/broker-adapter-contract.md). Adapters declare their actual transports, authentication methods, sequence semantics and capabilities. They expose read-only account/event/health methods and cannot submit orders. This is an integration contract only; no broker is connected.
 
+## Durable paper execution journal
+
+The Postgres paper journal stores simulation results append-only, enforces unique order IDs across restarts, treats exact replays idempotently, and rejects conflicting replays. It is separate from broker accounting and cannot submit live orders. The SQL migration and adapter must still be deployed against a real transaction-capable database before durable operation is available. See [durable paper execution journal](docs/durable-paper-execution-journal.md).
+
 ## Authenticated paper-trading orchestration
 
 The authenticated paper-trading service requires independent quote consensus, a separately signed depth book reconciled to its provider quote, no look-ahead data, conservative IOC simulation, and a journal acknowledgement before reporting a recorded result. The journal is currently an adapter contract, not a deployed database service. See [authenticated paper-trading service](docs/authenticated-paper-trading-service.md).
