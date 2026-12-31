@@ -26,6 +26,13 @@ jobs:
           node-version: 22.23.4
       - name: Install dependencies without lifecycle scripts
         run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Require Practice credentials
+        env:
+          OANDA_PRACTICE_TOKEN: ${{ secrets.OANDA_PRACTICE_TOKEN }}
+          OANDA_PRACTICE_ACCOUNT_ID: ${{ secrets.OANDA_PRACTICE_ACCOUNT_ID }}
+        run: |
+          test -n "$OANDA_PRACTICE_TOKEN" || (echo "Missing OANDA_PRACTICE_TOKEN secret" && exit 1)
+          test -n "$OANDA_PRACTICE_ACCOUNT_ID" || (echo "Missing OANDA_PRACTICE_ACCOUNT_ID secret" && exit 1)
       - name: Verify real Practice account and market data
         env:
           OANDA_PRACTICE_TOKEN: ${{ secrets.OANDA_PRACTICE_TOKEN }}
