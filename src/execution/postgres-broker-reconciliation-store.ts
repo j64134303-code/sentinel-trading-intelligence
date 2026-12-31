@@ -9,7 +9,8 @@ export interface BrokerReconciliationMetrics {
  marginUsedMinor:number;
  unknownOrderExposureMinor:number;
  asOf:number;
- maxSnapshotAgeMs:number;\n maxValuationAgeMs:number;
+ maxSnapshotAgeMs:number;
+ maxValuationAgeMs:number;
 }
 export interface DurableReconciliationResult extends ReconciliationResult {persisted:true;}
 function decode(value:unknown):AccountingState{
@@ -74,7 +75,9 @@ export class PostgresBrokerReconciliationStore {
    const existing=await tx.query<{snapshot_id:string}>("SELECT snapshot_id FROM sentinel_broker_reconciliation WHERE broker_id=$1 AND account_id=$2 AND snapshot_id=$3",[snapshot.brokerId,snapshot.accountId,snapshot.snapshotId]);
    if(existing.rows.length)throw new Error("Broker snapshot replay detected; reconciliation result already recorded");
    const expected=expectedFromState(state,metrics,[]);
-   const result=reconcileBrokerSnapshot(expected,snapshot,now);
+   const baseResult=reconcileBrokerSnapshot(expected,snapshot,now);
+   const valuationFresh=metrics.asOf<=now&&now-metrics.asOf<=metrics.maxValuationAgeMs;
+   const result:ReconciliationResult=valuationFresh?baseResult:{...baseResult,status:"HALT",reasons:[...new Set([...baseResult.reasons,"Independent account valuation is stale or future-dated"])]};
    const detail={...result,permitsNewExposure:false};
    await tx.query("INSERT INTO sentinel_broker_reconciliation (broker_id,account_id,snapshot_id,snapshot_sequence,account_sequence,status,checked_at,provenance_id,result_json) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)",
     [snapshot.brokerId,snapshot.accountId,snapshot.snapshotId,snapshot.sequence,state.lastSequence,result.status,now,snapshot.provenanceId,JSON.stringify(detail)]);
