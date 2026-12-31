@@ -88,3 +88,25 @@ test("invalid margin requirement ordering halts without booking cash",()=>{
  const r=applyAcceptedBrokerEvent(initial,event({type:"MARGIN_REQUIREMENT_UPDATED",instrument:"ES",venue:"CME",currency:"USD",initialMarginMinor:800,maintenanceMarginMinor:900,observedAt:100,clientOrderId:undefined,brokerOrderId:undefined,quantity:undefined,price:undefined}));
  assert.equal(r.accepted,false);assert.equal(r.state.halted,true);assert.equal(r.state.cash.length,0);
 });
+
+test("specialist position reconciliation updates only the specialist position projection",()=>{
+ const position={kind:"FOREX" as const,instrument:"EURUSD",quantity:2,unitsPerLot:100000,baseCurrency:"EUR",quoteCurrency:"USD",averagePrice:1.08,venue:"FX-VENUE",observedAt:100};
+ const r=applyAcceptedBrokerEvent(initial,event({type:"SPECIALIST_POSITION_RECONCILED",specialistPosition:position,clientOrderId:undefined,brokerOrderId:undefined,instrument:undefined,quantity:undefined,price:undefined,currency:undefined}));
+ assert.equal(r.accepted,true);
+ assert.equal(r.state.specialistPositions?.length,1);
+ assert.equal(r.state.specialistPositions?.[0]?.kind,"FOREX");
+ assert.equal(r.state.specialistPositions?.[0]?.quantity,2);
+ assert.equal(r.state.positions.length,0);
+ assert.equal(r.state.cash.length,0);
+});
+test("specialist position replacement is idempotent and scoped by instrument and venue",()=>{
+ const p={kind:"SPOT" as const,instrument:"BTCUSD",quantity:1,unitsPerContract:1,quoteCurrency:"USD",averagePrice:60000,venue:"EXCHANGE",observedAt:100};
+ const a=applyAcceptedBrokerEvent(initial,event({type:"SPECIALIST_POSITION_RECONCILED",specialistPosition:p,clientOrderId:undefined,brokerOrderId:undefined,instrument:undefined,quantity:undefined,price:undefined,currency:undefined}));
+ const b=applyAcceptedBrokerEvent(a.state,event({eventId:"evt-2",sequence:2,type:"SPECIALIST_POSITION_RECONCILED",specialistPosition:{...p,quantity:1.5,averagePrice:61000,observedAt:102},occurredAt:103,receivedAt:104,clientOrderId:undefined,brokerOrderId:undefined,instrument:undefined,quantity:undefined,price:undefined,currency:undefined}));
+ assert.equal(b.accepted,true);assert.equal(b.state.specialistPositions?.length,1);assert.equal(b.state.specialistPositions?.[0]?.quantity,1.5);
+});
+test("invalid specialist contract evidence halts without altering positions",()=>{
+ const p={kind:"FOREX" as const,instrument:"EURUSD",quantity:1,unitsPerLot:0,baseCurrency:"EUR",quoteCurrency:"USD",averagePrice:1.08,venue:"FX-VENUE",observedAt:100};
+ const r=applyAcceptedBrokerEvent(initial,event({type:"SPECIALIST_POSITION_RECONCILED",specialistPosition:p,clientOrderId:undefined,brokerOrderId:undefined,instrument:undefined,quantity:undefined,price:undefined,currency:undefined}));
+ assert.equal(r.accepted,false);assert.equal(r.state.halted,true);assert.equal(r.state.specialistPositions,undefined);
+});
