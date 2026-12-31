@@ -39,12 +39,16 @@ export interface OandaPricingSnapshot {
 }
 
 export class OandaApiError extends Error {
+  readonly category: "UNAUTHENTICATED" | "NOT_FOUND" | "RATE_LIMITED" | "UNAVAILABLE" | "INVALID_RESPONSE";
+  readonly retryAfterMs?: number;
   constructor(
-    readonly category: "UNAUTHENTICATED" | "NOT_FOUND" | "RATE_LIMITED" | "UNAVAILABLE" | "INVALID_RESPONSE",
+    category: "UNAUTHENTICATED" | "NOT_FOUND" | "RATE_LIMITED" | "UNAVAILABLE" | "INVALID_RESPONSE",
     message: string,
-    readonly retryAfterMs?: number
+    retryAfterMs?: number
   ) {
     super(message);
+    this.category = category;
+    this.retryAfterMs = retryAfterMs;
     this.name = "OandaApiError";
   }
 }
