@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS sentinel_private.paper_account_events (
   result_fingerprint TEXT NOT NULL CHECK (result_fingerprint ~ '^[0-9a-f]{64}$'),
   order_payload JSONB NOT NULL,
   execution_result JSONB NOT NULL,
+  instrument_payload JSONB NOT NULL,
   state_after JSONB NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (account_id, account_sequence),
@@ -32,6 +33,7 @@ CREATE TABLE IF NOT EXISTS sentinel_private.paper_account_events (
   CHECK (execution_result->>'orderId' = order_id),
   CHECK (execution_result->>'isPaperOnly' = 'true'),
   CHECK (execution_result->>'canSubmitLiveOrder' = 'false'),
+  CHECK (jsonb_typeof(instrument_payload) = 'object'),
   CHECK (jsonb_typeof(state_after) = 'object')
 );
 ALTER TABLE sentinel_private.paper_account_events ENABLE ROW LEVEL SECURITY;
