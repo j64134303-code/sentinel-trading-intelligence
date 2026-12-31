@@ -34,3 +34,15 @@ test("malformed JSON and oversized bodies are rejected",()=>{
  const x=signed(payload);
  assert.equal(authenticateBrokerWebhook(x.raw,x.headers,{...credential,maxBodyBytes:5},1700000000000).authenticated,false);
 });
+
+test("byte-array request bodies are verified without text normalization",()=>{
+ const x=signed(payload);const bytes=new TextEncoder().encode(x.raw);
+ const r=authenticateBrokerWebhook(bytes,x.headers,credential,1700000000000);
+ assert.equal(r.authenticated,true);
+});
+test("invalid UTF-8 is rejected even when the byte signature is valid",()=>{
+ const bytes=new Uint8Array([0xff,0xfe,0xfd]),timestamp="1700000000000";
+ const signature="sha256="+createHmac("sha256",secret).update(timestamp+".").update(bytes).digest("hex");
+ const r=authenticateBrokerWebhook(bytes,{keyId:"key-current",timestamp,signature},credential,1700000000000);
+ assert.deepEqual(r,{authenticated:false,reason:"INVALID_EVENT"});
+});
