@@ -100,6 +100,7 @@ export function simulatePaperIOC(
   }
   if (order.symbol.trim().toUpperCase() !== book.symbol.trim().toUpperCase()) return rejected("Order and book symbols do not match");
   if (!validLevels(book.bids, "BUY") || !validLevels(book.asks, "SELL")) return rejected("Order-book levels are malformed, unsorted or empty");
+  if (book.bids[0].price >= book.asks[0].price) return rejected("Order book is crossed or locked; no paper fill is permitted");
   const levels = (order.side === "BUY" ? book.asks : book.bids).slice(0, policy.maximumLevels);
   const fills: PaperFill[] = [];
   let remaining = order.quantity;
