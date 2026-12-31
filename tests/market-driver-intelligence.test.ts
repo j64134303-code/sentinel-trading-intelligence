@@ -33,7 +33,7 @@ test("extreme shocks and oversized exposure are not extrapolated",()=>{
  assert.equal(assessMarketDriverIntelligence(base,{...policy,maxAbsExposureBpsPerSigma:10}).status,"BLOCK");
 });
 test("opposing drivers are explicitly marked as disagreement and never become a trade instruction",()=>{
- const r=assessMarketDriverIntelligence({...base,observations:[base.observations[0],{...base.observations[1],valueZScore:-2,exposureBpsPerSigma:40}]},policy);
+ const r=assessMarketDriverIntelligence({...base,observations:[base.observations[0],{...base.observations[1],valueZScore:-0.75,exposureBpsPerSigma:40}]},policy);
  assert.equal(r.status,"CAUTION");assert.ok((r.disagreementRatio??0)>0.5);assert.equal(r.isTradeSignal,false);
 });
 test("short-horizon model cannot borrow factors calibrated for a different regime",()=>{
