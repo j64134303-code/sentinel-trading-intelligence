@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createPaperAccountState,applyPaperExecutionToAccount,type PaperInstrumentSpec,type PaperAccountPolicy} from "../src/execution/paper-account-ledger.ts";
+import {reconcilePaperAccountState} from "../src/execution/paper-account-reconciliation.ts";
 import {simulatePaperIOC,type PaperBookSnapshot,type PaperIOCOrder,type PaperExecutionPolicy} from "../src/execution/paper-execution.ts";
 const now=10000;
 const order=(o:Partial<PaperIOCOrder>={}):PaperIOCOrder=>({orderId:"order-1",strategyId:"fx-v1",symbol:"EURUSD",side:"BUY",quantity:2,limitPrice:1.2,submittedAt:9600,arrivalAt:9700,...o});
@@ -19,3 +20,25 @@ test("insufficient margin rejects without applying position or cash changes",()=
 test("paper-only marker, execution identity and malformed fills fail closed",()=>{const {result}=execute();assert.equal(applyPaperExecutionToAccount(initial(),order(),{...result,canSubmitLiveOrder:true} as never,instrument,accountPolicy,now).accepted,false);assert.equal(applyPaperExecutionToAccount(initial(),order({orderId:"different"}),result,instrument,accountPolicy,now).accepted,false);const bad={...result,fills:[{...result.fills[0],quantity:999}]};assert.equal(applyPaperExecutionToAccount(initial(),order(),bad,instrument,accountPolicy,now).accepted,false);});
 test("missing currency precision or unsupported instrument scale halts",()=>{const {result}=execute();const d=applyPaperExecutionToAccount(initial(),order(),result,instrument,{currencyMinorUnits:{}},now);assert.equal(d.accepted,false);assert.equal(d.state.halted,true);const bad=applyPaperExecutionToAccount(initial(),order(),result,{...instrument,initialMarginRate:2},accountPolicy,now);assert.equal(bad.accepted,false);});
 test("no-fill order is recorded once without opening a position",()=>{const o=order({limitPrice:1.1});const result=simulatePaperIOC(o,book,executionPolicy,now);assert.equal(result.status,"NO_FILL");const d=applyPaperExecutionToAccount(initial(),o,result,instrument,accountPolicy,now);assert.equal(d.accepted,true);assert.equal(d.state.positions.length,0);assert.equal(d.state.sequence,1);});
+
+
+test("account reconciliation verifies cash, fees, positions and applied-order projection",()=>{
+ const opening=initial();const {decision}=execute(opening);
+ const report=reconcilePaperAccountState(opening,decision.state);
+ assert.equal(report.valid,true);assert.equal(report.checkedOrders,1);
+ const badCash={...decision.state,cash:[{currency:"USD",amountMinor:decision.state.cash[0].amountMinor+1}]};
+ assert.equal(reconcilePaperAccountState(opening,badCash).valid,false);
+ const orphanFee={...decision.state,feeEvents:[...decision.state.feeEvents,{orderId:"missing-order",symbol:"EURUSD",currency:"USD",amountMinor:1}]};
+ assert.equal(reconcilePaperAccountState(opening,orphanFee).valid,false);
+ const badPosition={...decision.state,positions:[{...decision.state.positions[0],averageEntryPrice:0}]};
+ assert.equal(reconcilePaperAccountState(opening,badPosition).valid,false);
+ const badSequence={...decision.state,sequence:2};
+ assert.equal(reconcilePaperAccountState(opening,badSequence).valid,false);
+});
+
+test("account reconciliation permits a halted account without inventing financial ledger entries",()=>{
+ const opening=initial();const {decision}=execute(opening);
+ const halted={...decision.state,halted:true,haltReasons:["operator stop"]};
+ const report=reconcilePaperAccountState(opening,halted);
+ assert.equal(report.valid,true);
+});
