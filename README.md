@@ -214,3 +214,8 @@ A PostgreSQL transaction adapter now coordinates the raw append-only broker even
 ### Durable accounting-to-broker reconciliation bridge
 
 A new reconciliation bridge derives expected positions and orders from the durable accounting projection, then compares them against an authenticated broker snapshot. It maps Sentinel's acknowledged order state to the broker's open state and keeps snapshot sequence watermarks distinct from event-stream sequences. Cash, equity and margin require a separately verified valuation ledger: the current fill reducer does not yet book full trade principal or derive complete account valuation, so the bridge will not pretend its partial fee/cash projection is authoritative. Unknown exposure or any mismatch halts; even a clean reconciliation never authorises new exposure. See [durable broker reconciliation](docs/durable-broker-reconciliation.md).
+
+
+### Verified account valuation and cash-movement ledger
+
+A separate fail-closed ledger now records authenticated cash movements and independently verified position/FX valuation marks. It requires fresh marks for every configured position and fresh FX conversion for every non-account-currency cash balance before reporting a complete account valuation. It does not infer fill principal, derivative margin or cross-currency values from generic formulas; specialist broker/product adapters must supply those verified components. See [verified account valuation ledger](docs/verified-account-valuation-ledger.md).
