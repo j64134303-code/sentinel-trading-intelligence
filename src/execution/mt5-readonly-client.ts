@@ -21,7 +21,8 @@ export interface Mt5Tick {
   last: number;
 }
 export class Mt5BridgeError extends Error {
-  constructor(readonly category:"AUTH"|"UNAVAILABLE"|"INVALID_RESPONSE",message:string){super(message);this.name="Mt5BridgeError";}
+  readonly category: "AUTH" | "UNAVAILABLE" | "INVALID_RESPONSE";
+  constructor(category:"AUTH"|"UNAVAILABLE"|"INVALID_RESPONSE",message:string){super(message);this.category=category;this.name="Mt5BridgeError";}
 }
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 const finite=(v:unknown):v is number=>typeof v==="number"&&Number.isFinite(v);
