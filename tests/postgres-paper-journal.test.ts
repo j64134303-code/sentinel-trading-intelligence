@@ -66,7 +66,7 @@ test("conflicting reuse of an order ID fails closed", async () => {
 test("rejects results that claim live order capability", async () => {
   const db = new FakeDatabase();
   await assert.rejects(
-    new PostgresPaperJournal(db).record("paper-1", { ...result(), canSubmitLiveOrder: true } as PaperExecutionResult),
+    new PostgresPaperJournal(db).record("paper-1", { ...result(), canSubmitLiveOrder: true } as unknown as PaperExecutionResult),
     /paper-only/
   );
   assert.equal(db.rows.size, 0);
