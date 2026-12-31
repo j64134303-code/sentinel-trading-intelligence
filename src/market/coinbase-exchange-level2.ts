@@ -118,15 +118,15 @@ export class CoinbaseExchangeLevel2Book {
     if (message.product_id !== this.productId) return { status: "IGNORED" };
 
     if (message.type === "heartbeat") {
-      const sequence = message.sequence;
+      const sequence = typeof message.sequence === "number" ? message.sequence : Number.NaN;
       const eventAt = timestamp(message.time);
-      if (!Number.isSafeInteger(sequence) || (sequence as number) < 0 || eventAt === null || eventAt > receivedAt + 1_000) {
+      if (!Number.isSafeInteger(sequence) || sequence < 0 || eventAt === null || eventAt > receivedAt + 1_000) {
         return this.haltResult("Invalid Coinbase heartbeat sequence or timestamp");
       }
       if (this.heartbeatSequence !== null && sequence !== this.heartbeatSequence + 1) {
         return this.haltResult("Coinbase heartbeat sequence gap or replay; new snapshot required");
       }
-      this.heartbeatSequence = sequence as number;
+      this.heartbeatSequence = sequence;
       this.lastHeartbeatAt = receivedAt;
       return { status: "APPLIED", ...(this.state === "READY" ? { book: this.snapshot() } : {}) };
     }
