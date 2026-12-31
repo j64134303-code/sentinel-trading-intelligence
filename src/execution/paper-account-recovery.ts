@@ -7,6 +7,7 @@ export interface PaperAccountHistoryEvent {
   account_sequence: number;
   order_id: string;
   result_fingerprint: string;
+  state_fingerprint: string;
   order_payload: PaperIOCOrder;
   execution_result: PaperExecutionResult;
   instrument_payload: PaperInstrumentSpec;
@@ -75,6 +76,10 @@ export function verifyPaperAccountHistory(
     });
     if (event.result_fingerprint !== expectedFingerprint) {
       reasons.push("Account event evidence fingerprint does not match its immutable payloads");
+      break;
+    }
+    if (event.state_fingerprint !== fingerprint(event.state_after)) {
+      reasons.push("Account state snapshot fingerprint does not match the persisted state");
       break;
     }
     const applied = event.state_after.appliedOrders?.[event.order_id];
