@@ -131,7 +131,7 @@ def build_server(mt5, token: str, host: str = "127.0.0.1", port: int = 8765):
                     return
                 candles = []
                 previous_time = 0
-                for rate in rates:
+                for rate in sorted(rates, key=lambda item: int(item["time"])):
                     stamp = int(rate["time"])
                     values = [float(rate[key]) for key in ("open", "high", "low", "close")]
                     open_price, high, low, close = values
@@ -144,7 +144,6 @@ def build_server(mt5, token: str, host: str = "127.0.0.1", port: int = 8765):
                     previous_time = stamp
                     candles.append({"time": stamp, "open": open_price, "high": high,
                                     "low": low, "close": close, "volume": volume})
-                candles.reverse()
                 self._send(200, {"symbol": symbol, "timeframe": timeframe, "candles": candles})
                 return
 
