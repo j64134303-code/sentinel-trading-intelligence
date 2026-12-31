@@ -16,7 +16,7 @@ const intervals=new Set<OandaGranularity>(["M1","M5","M15","M30","H1","H2","H4",
 export default {
  async fetch(request:Request,env:Env):Promise<Response>{
   if(request.method!=="GET")return json({error:"method_not_allowed"},405);
-  if(!env?.TWELVE_DATA_API_KEY||!env?.SENTINEL_API_ACCESS_TOKEN)return json({error:"service_not_configured"},503);
+  if(!env?.TWELVE_DATA_API_KEY||env.TWELVE_DATA_API_KEY.length<8||!env?.SENTINEL_API_ACCESS_TOKEN||env.SENTINEL_API_ACCESS_TOKEN.length<32)return json({error:"service_not_configured"},503);
   const authorization=request.headers.get("authorization")??"";
   const supplied=authorization.startsWith("Bearer ")?authorization.slice(7):"";
   if(!supplied||!constantTimeEqual(supplied,env.SENTINEL_API_ACCESS_TOKEN))return json({error:"unauthorized"},401);
