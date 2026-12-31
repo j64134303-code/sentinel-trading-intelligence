@@ -11,6 +11,7 @@ export interface ThreeWayForecastRecord {
   cutoffAt: number;
   modelVersion: string;
   calibrationVersion: string;
+  regimeId: string;
   probabilityUp: number;
   probabilityDown: number;
   probabilityFlat: number;
@@ -39,6 +40,10 @@ export interface ForecastEvaluation {
   horizonMs: number;
   modelVersion: string;
   calibrationVersion: string;
+  regimeId: string;
+  probabilityUp: number;
+  probabilityDown: number;
+  probabilityFlat: number;
   actual: OutcomeDirection;
   decision: ForecastDecision;
   brierScore: number;
@@ -102,7 +107,7 @@ export function evaluateForecastOutcome(
   if (!policyValid) throw new Error("Invalid forecast evaluation policy");
 
   const strings = [forecast.forecastId, forecast.systemId, forecast.assetClass, forecast.symbol,
-    forecast.modelVersion, forecast.calibrationVersion];
+    forecast.modelVersion, forecast.calibrationVersion, forecast.regimeId];
   if (strings.some(x => typeof x !== "string" || !x.trim())) throw new Error("Forecast identity is incomplete");
   if (outcome.forecastId !== forecast.forecastId) throw new Error("Forecast/outcome identity mismatch");
   if (!Number.isFinite(forecast.horizonMs) || !Number.isInteger(forecast.horizonMs) || forecast.horizonMs <= 0) throw new Error("Forecast horizon is invalid");
@@ -134,7 +139,8 @@ export function evaluateForecastOutcome(
   return {
     forecastId: forecast.forecastId, systemId: forecast.systemId, assetClass: forecast.assetClass,
     symbol: forecast.symbol, horizonMs: forecast.horizonMs, modelVersion: forecast.modelVersion,
-    calibrationVersion: forecast.calibrationVersion, actual, decision, brierScore: score,
+    calibrationVersion: forecast.calibrationVersion, regimeId: forecast.regimeId,
+    probabilityUp: probs[0], probabilityDown: probs[1], probabilityFlat: probs[2], actual, decision, brierScore: score,
     baselineBrierScore: baselineScore, logLoss: logLoss(probs[0], probs[1], probs[2], actual),
     netDirectionalReturnBps, realizedCostForecastErrorBps: outcome.realizedRoundTripCostBps - forecast.estimatedRoundTripCostBps,
     beatBaseRate: score < baselineScore,
@@ -149,11 +155,15 @@ export interface ForecastEvaluationSummary {
   horizonMs: number;
   modelVersion: string;
   calibrationVersion: string;
+  regimeId: string;
   sampleCount: number;
   meanBrierScore: number;
   meanBaselineBrierScore: number;
   meanLogLoss: number;
   directionalAccuracy: number;
+  directionalAccuracyWilson95: { lower: number; upper: number } | null;
+  multiclassExpectedCalibrationError: number;
+  reliabilityBins: readonly { class: OutcomeDirection; bin: number; count: number; meanPredicted: number; observedFrequency: number }[];
   abstentionRate: number;
   meanNetDirectionalReturnBps: number;
   beatBaseRateCount: number;
@@ -171,7 +181,7 @@ export function summarizeForecastEvaluations(
     if (![item.brierScore, item.baselineBrierScore, item.logLoss, item.netDirectionalReturnBps].every(finite) ||
         item.brierScore < 0 || item.baselineBrierScore < 0 || item.logLoss < 0 ||
         !finite(item.horizonMs) || item.horizonMs <= 0) throw new Error("Invalid evaluation record");
-    const key = [item.systemId, item.assetClass, item.symbol, item.horizonMs, item.modelVersion, item.calibrationVersion].join("|");
+    const key = [item.systemId, item.assetClass, item.symbol, item.horizonMs, item.modelVersion, item.calibrationVersion, item.regimeId].join("|");
     const group = groups.get(key) ?? [];
     if (group.some(x => x.forecastId === item.forecastId)) throw new Error("Duplicate forecast evaluation");
     group.push(item);
@@ -181,14 +191,32 @@ export function summarizeForecastEvaluations(
     const n = group.length;
     const mean = (f: (x: ForecastEvaluation) => number) => group.reduce((sum, x) => sum + f(x), 0) / n;
     const directional = group.filter(x => x.decision !== "ABSTAIN");
+    const correct = directional.filter(x => x.decision === x.actual).length;
+    let wilson: {lower:number;upper:number} | null = null;
+    if (directional.length) {
+      const z=1.959963984540054, nn=directional.length, phat=correct/nn, denom=1+z*z/nn;
+      const center=(phat+z*z/(2*nn))/denom;
+      const half=z*Math.sqrt(phat*(1-phat)/nn+z*z/(4*nn*nn))/denom;
+      wilson={lower:Math.max(0,center-half),upper:Math.min(1,center+half)};
+    }
+    const classes: OutcomeDirection[]=["UP","DOWN","FLAT"];
+    const reliabilityBins=classes.flatMap(cls=>Array.from({length:10},(_,bin)=>{
+      const rows=group.map(x=>({p:cls==="UP"?x.probabilityUp:cls==="DOWN"?x.probabilityDown:x.probabilityFlat,y:Number(x.actual===cls)})).filter(x=>Math.min(9,Math.floor(x.p*10))===bin);
+      return {class:cls,bin,count:rows.length,meanPredicted:rows.length?rows.reduce((s,x)=>s+x.p,0)/rows.length:0,observedFrequency:rows.length?rows.reduce((s,x)=>s+x.y,0)/rows.length:0};
+    }));
+    const calibrationN=group.length*3;
+    const ece=reliabilityBins.reduce((sum,b)=>sum+b.count*Math.abs(b.meanPredicted-b.observedFrequency),0)/calibrationN;
     return {
       systemId: group[0].systemId, assetClass: group[0].assetClass, symbol: group[0].symbol,
       horizonMs: group[0].horizonMs, modelVersion: group[0].modelVersion,
-      calibrationVersion: group[0].calibrationVersion, sampleCount: n,
+      calibrationVersion: group[0].calibrationVersion, regimeId: group[0].regimeId, sampleCount: n,
       meanBrierScore: mean(x => x.brierScore),
       meanBaselineBrierScore: mean(x => x.baselineBrierScore),
       meanLogLoss: mean(x => x.logLoss),
-      directionalAccuracy: directional.length ? directional.filter(x => x.decision === x.actual).length / directional.length : 0,
+      directionalAccuracy: directional.length ? correct / directional.length : 0,
+      directionalAccuracyWilson95: wilson,
+      multiclassExpectedCalibrationError: ece,
+      reliabilityBins,
       abstentionRate: group.filter(x => x.decision === "ABSTAIN").length / n,
       meanNetDirectionalReturnBps: mean(x => x.netDirectionalReturnBps),
       beatBaseRateCount: group.filter(x => x.beatBaseRate).length,
