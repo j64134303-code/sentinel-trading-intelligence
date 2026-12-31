@@ -22,4 +22,4 @@ Held-out test folds must not overlap: stepBars must be at least testBars. Traini
 
 ## Boundaries
 
-The evidence object is an application contract, not proof that a dataset fingerprint, source independence or cost model is truthful. Those facts must be verified by trusted ingestion and immutable audit infrastructure. The current gate does not fetch market data, train models, persist approvals or connect to a broker. It cannot guarantee future performance.
+The strategy registry now requires an ELIGIBLE_FOR_DEMO gate status before a WALK_FORWARD strategy can enter DEMO. The gate result must be verified and bound to the exact strategy ID/version, market and timeframe by a trusted workflow; a caller-supplied status string alone is not a secure approval record. The evidence object is an application contract, not proof that a dataset fingerprint, source independence or cost model is truthful. Those facts must be verified by trusted ingestion and immutable audit infrastructure. The current gate does not fetch market data, train models, persist approvals or connect to a broker. It cannot guarantee future performance.
