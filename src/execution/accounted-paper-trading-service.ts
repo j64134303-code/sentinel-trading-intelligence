@@ -29,7 +29,7 @@ export class SentinelAccountedPaperTradingService {
    !["EXECUTED","NO_FILL","PARTIAL_FILL","DUPLICATE"].includes(personal.paper.status))
    return {status:"TRADE_NOT_PAPER_EXECUTED",personal,account:null,reasons:personal.reasons};
   try{
-   const decision=await this.accounts.apply(account.accountId,request.order,personal.paper.execution,this.instrument,this.accountPolicy,request.now);
+   const decision=await this.accounts.apply(request.proposal.accountId,request.order,personal.paper.execution,this.instrument,this.accountPolicy,request.now);
    return {status:decision.duplicate?"ACCOUNT_LEDGER_DUPLICATE":decision.accepted?"ACCOUNT_LEDGER_APPLIED":"ACCOUNT_LEDGER_REJECTED",
     personal,account:decision,reasons:decision.reasons};
   }catch(error){
