@@ -219,3 +219,8 @@ A new reconciliation bridge derives expected positions and orders from the durab
 ### Verified account valuation and cash-movement ledger
 
 A separate fail-closed ledger now records authenticated cash movements and independently verified position/FX valuation marks. It requires fresh marks for every configured position and fresh FX conversion for every non-account-currency cash balance before reporting a complete account valuation. It does not infer fill principal, derivative margin or cross-currency values from generic formulas; specialist broker/product adapters must supply those verified components. See [verified account valuation ledger](docs/verified-account-valuation-ledger.md).
+
+
+### Specialist instrument accounting
+
+A product-aware accounting layer now separates Forex lot/base-unit exposure, spot cash principal, CFD settlement, futures daily-variation economics, linear perpetual funding, option exercise/volatility evidence, and bond clean/dirty-price requirements. Fresh authenticated marks, itemised costs and independent FX conversions are required; unsupported models remain INCOMPLETE or HALT rather than being forced through generic arithmetic. The module is tested and documented in `docs/specialist-instrument-accounting.md`. It is not connected to a live broker, pricing provider or durable accounting database; options and bonds intentionally remain incomplete until their specialist evidence engines exist, and margin is not inferred.
