@@ -15,6 +15,8 @@ export interface Mt5AccountSnapshot {
   marginFree: number;
   tradeAllowed: boolean;
 }
+export type Mt5Timeframe = "M1"|"M2"|"M3"|"M4"|"M5"|"M6"|"M10"|"M12"|"M15"|"M20"|"M30"|"H1"|"H2"|"H3"|"H4"|"H6"|"H8"|"H12"|"D1"|"W1"|"MN1";
+export interface Mt5Candle { time:number; open:number; high:number; low:number; close:number; volume:number; }
 export interface Mt5Tick {
   symbol: string;
   time: number;
@@ -66,6 +68,19 @@ export class Mt5ReadOnlyClient {
     return { login: v.login as number, server: v.server, mode: v.mode, currency: v.currency,
       balance: v.balance as number, equity: v.equity as number, margin: v.margin as number,
       marginFree: v.marginFree as number, tradeAllowed: v.tradeAllowed };
+  }
+  async candles(symbol: string, timeframe: Mt5Timeframe, count: number): Promise<Mt5Candle[]> {
+    const frames = ["M1","M2","M3","M4","M5","M6","M10","M12","M15","M20","M30","H1","H2","H3","H4","H6","H8","H12","D1","W1","MN1"];
+    if (!/^[A-Za-z0-9._-]{1,32}$/.test(symbol) || !frames.includes(timeframe) || !Number.isInteger(count) || count < 30 || count > 2000) throw new TypeError("Invalid MT5 candle request");
+    const path = "/candles?symbol=" + encodeURIComponent(symbol) + "&timeframe=" + timeframe + "&count=" + count;
+    const v = await this.#get(path);
+    if (!record(v) || v.symbol !== symbol || v.timeframe !== timeframe || !Array.isArray(v.candles)) throw new Mt5BridgeError("INVALID_RESPONSE", "Invalid MT5 candle response identity or shape");
+    const result: Mt5Candle[] = v.candles.map((item): Mt5Candle => {
+      if (!record(item) || !Number.isSafeInteger(item.time) || ![item.open,item.high,item.low,item.close,item.volume].every(finite) || item.time <= 0 || item.open <= 0 || item.high <= 0 || item.low <= 0 || item.close <= 0 || item.volume < 0 || item.high < Math.max(item.open,item.close,item.low) || item.low > Math.min(item.open,item.close,item.high)) throw new Mt5BridgeError("INVALID_RESPONSE", "MT5 candle failed timestamp, volume or OHLC validation");
+      return {time:item.time as number,open:item.open as number,high:item.high as number,low:item.low as number,close:item.close as number,volume:item.volume as number};
+    });
+    for (let i=1;i<result.length;i++) if (result[i]!.time <= result[i-1]!.time) throw new Mt5BridgeError("INVALID_RESPONSE", "MT5 candles are not strictly chronological");
+    return result;
   }
   async tick(symbol: string): Promise<Mt5Tick> {
     if (!/^[A-Za-z0-9._-]{1,32}$/.test(symbol)) throw new TypeError("Invalid MT5 symbol");
