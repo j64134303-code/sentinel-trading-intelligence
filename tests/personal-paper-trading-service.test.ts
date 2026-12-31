@@ -20,7 +20,7 @@ const quotes=():AuthenticatedMarketMessage[]=>[
 ];
 const depth=():PaperBookSnapshot=>({snapshotId:"depth-1",providerId:"feed-a",providerGroup:"vendor-a",symbol:"EURUSD",eventAt:9000,receivedAt:9500,sequence:7,authenticationProof:"signed",bids:[{price:99.9,quantity:10}],asks:[{price:100.1,quantity:5}]});
 const order=(o:Partial<PaperIOCOrder>={}):PaperIOCOrder=>({orderId:proposal.proposalId,strategyId:proposal.strategyId,symbol:proposal.symbol,side:proposal.side,quantity:proposal.quantity,limitPrice:proposal.entryPrice,submittedAt:proposal.createdAt,arrivalAt:9700,...o});
-const riskContext:TradeRiskContext={account:{equity:10_000,freeMargin:9_000,dailyDrawdownPct:0.5,aggregateOpenRiskPct:0.2,openPositions:0,proposedRiskPct:0.5},snapshot:{symbol:"EURUSD",observedAt:9_900,candles:[],sources:[],spreadBps:2,eventRisk:0.1}};
+const riskContext:TradeRiskContext={account:{equity:10_000,freeMargin:9_000,dailyDrawdownPct:0.5,aggregateOpenRiskPct:0.2,openPositions:0,proposedRiskPct:0.5},snapshot:{symbol:"EURUSD",observedAt:9_900,candles:[],sources:[{id:"source-a",bid:1.0999,ask:1.1001,observedAt:9_900},{id:"source-b",bid:1.0999,ask:1.1001,observedAt:9_900}],spreadBps:2,eventRisk:0.1}};
 const policy:PaperTradingPolicy={quotePolicy:{maxAgeMs:5000,maxFutureSkewMs:500,maxCrossSourceSkewMs:1500,maxDeviationBps:8,minimumIndependentGroups:2},executionPolicy:{maxBookAgeMs:2000,maxFutureSkewMs:100,maximumLevels:5,adverseSlippageBps:2,commissionBps:1},maxBookQuoteDeviationBps:1};
 function setup(journal:PaperJournal={record:async()=> "RECORDED"}) {
  const auth:FeedAuthenticator={verify:async x=>x.proof==="signed"};
@@ -85,4 +85,24 @@ test("risk context blocks stale, future and wrong-symbol snapshots",async()=>{
   const r=await setup().evaluate(request({riskContext:{...riskContext,snapshot}}));
   assert.equal(r.status,"AUTHORITY_BLOCKED");
  }
+});
+
+test("risk guardian requires distinct fresh market sources",async()=>{
+ const cases=[
+  [],
+  [riskContext.snapshot.sources[0],riskContext.snapshot.sources[0]],
+  [{...riskContext.snapshot.sources[0],observedAt:now-40_000},riskContext.snapshot.sources[1]],
+  [riskContext.snapshot.sources[0],{...riskContext.snapshot.sources[1],bid:1.2,ask:1.2002}]
+ ];
+ for(const sources of cases){
+  const r=await setup().evaluate(request({riskContext:{...riskContext,snapshot:{...riskContext.snapshot,sources}}}));
+  assert.equal(r.status,"AUTHORITY_BLOCKED");
+ }
+});
+test("risk guardian rejects malformed candle history and mismatched account risk",async()=>{
+ const malformed={time:now,open:1.1,high:1.0,low:1.0,close:1.1};
+ const badCandle=await setup().evaluate(request({riskContext:{...riskContext,snapshot:{...riskContext.snapshot,candles:[malformed]}}}));
+ assert.equal(badCandle.status,"AUTHORITY_BLOCKED");
+ const mismatch=await setup().evaluate(request({riskContext:{...riskContext,account:{...riskContext.account,proposedRiskPct:0.4}}}));
+ assert.equal(mismatch.status,"AUTHORITY_BLOCKED");
 });
