@@ -12,7 +12,7 @@ class FakeDb implements PaperJournalSqlDatabase {
    if(sql.includes("INSERT INTO sentinel_paper_accounts")){
     if(this.row)return {rows:[],rowCount:0};
     this.row=JSON.parse(String(params[1])) as PaperAccountState;
-    return {rows:[{account_id:String(params[0])} as Row],rowCount:1};
+    return {rows:[{account_id:String(params[0])} as unknown as Row],rowCount:1};
    }
    if(sql.includes("SELECT account_id,account_sequence,account_state")){
     if(!this.row||this.row.accountId!==params[0])return {rows:[],rowCount:0};
