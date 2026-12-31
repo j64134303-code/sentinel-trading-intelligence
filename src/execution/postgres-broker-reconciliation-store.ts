@@ -39,6 +39,29 @@ function expectedFromState(state:AccountingState,metrics:BrokerReconciliationMet
 export class PostgresBrokerReconciliationStore {
  private readonly db:BrokerAccountingSqlDatabase;
  constructor(db:BrokerAccountingSqlDatabase){this.db=db;}
+ async loadExecutionReadiness(brokerId:string,accountId:string,now:number,maxReconciliationAgeMs:number):Promise<{status:"RECONCILED"|"HALT";permitsNewExposure:false;reasons:string[];checkedAt:number}>{
+  if(!brokerId?.trim()||!accountId?.trim()||!Number.isSafeInteger(now)||!Number.isSafeInteger(maxReconciliationAgeMs)||maxReconciliationAgeMs<0)
+   return {status:"HALT",permitsNewExposure:false,reasons:["Invalid reconciliation readiness request"],checkedAt:Number.isSafeInteger(now)?now:0};
+  return this.db.transaction(async tx=>{
+   const cursor=await tx.query<Cursor>("SELECT last_sequence FROM sentinel_broker_event_cursors WHERE broker_id=$1 AND account_id=$2 FOR UPDATE",[brokerId,accountId]);
+   const stateRow=await tx.query<StateRow>("SELECT state_json FROM sentinel_broker_accounting_state WHERE broker_id=$1 AND account_id=$2 FOR UPDATE",[brokerId,accountId]);
+   const latest=await tx.query<{status:string;checked_at:number|string;account_sequence:number|string}>("SELECT status,checked_at,account_sequence FROM sentinel_broker_reconciliation WHERE broker_id=$1 AND account_id=$2 ORDER BY checked_at DESC LIMIT 1",[brokerId,accountId]);
+   const reasons:string[]=[];
+   if(cursor.rows.length!==1||stateRow.rows.length!==1)reasons.push("Durable broker account state is missing or duplicated");
+   let state:AccountingState|undefined;
+   if(stateRow.rows.length===1){try{state=decode(stateRow.rows[0].state_json);}catch{reasons.push("Durable broker accounting projection is corrupt");}}
+   if(state&&cursor.rows.length===1&&state.lastSequence!==Number(cursor.rows[0].last_sequence))reasons.push("Broker cursor and accounting projection disagree");
+   if(state?.halted)reasons.push("Broker account is durably halted");
+   if(latest.rows.length!==1)reasons.push("No durable broker reconciliation has been recorded");
+   else{
+    const checkedAt=Number(latest.rows[0].checked_at);
+    if(latest.rows[0].status!=="RECONCILED")reasons.push("Latest broker reconciliation is not clear");
+    if(!Number.isSafeInteger(checkedAt)||checkedAt>now||now-checkedAt>maxReconciliationAgeMs)reasons.push("Latest broker reconciliation is stale or future-dated");
+    if(state&&Number(latest.rows[0].account_sequence)!==state.lastSequence)reasons.push("Broker events have advanced since the last reconciliation");
+   }
+   return {status:reasons.length?"HALT":"RECONCILED",permitsNewExposure:false,reasons:[...new Set(reasons)],checkedAt:now};
+  });
+ }
  async reconcile(snapshot:BrokerAccountSnapshot,metrics:BrokerReconciliationMetrics,now:number):Promise<DurableReconciliationResult>{
   return this.db.transaction(async(tx:BrokerAccountingSqlTransaction)=>{
    const cursor=await tx.query<Cursor>("SELECT last_sequence FROM sentinel_broker_event_cursors WHERE broker_id=$1 AND account_id=$2 FOR UPDATE",[snapshot.brokerId,snapshot.accountId]);
