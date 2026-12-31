@@ -19,6 +19,7 @@ test("specialist positions must reconcile on instrument, venue and full contract
  const e={...expected,specialistPositions:[p]};
  const s={...snapshot,specialistPositions:[p]};
  assert.equal(reconcileBrokerSnapshot(e,s,1300).status,"RECONCILED");
+ assert.equal(reconcileBrokerSnapshot({...e,specialistPositions:[{...p,sourceEventId:"internal-event"}]},s,1300).status,"RECONCILED");
  assert.equal(reconcileBrokerSnapshot(e,{...s,specialistPositions:[{...p,quantity:3}]},1300).status,"HALT");
  assert.equal(reconcileBrokerSnapshot(e,{...s,specialistPositions:[]},1300).status,"HALT");
 });
