@@ -26,7 +26,7 @@ class FakeDatabase implements BrokerAccountingSqlDatabase {
       }else if(sql.startsWith("UPDATE sentinel_broker_event_cursors")){
         if(this.cursor.last_sequence===Number(params[5])){this.cursor={last_sequence:Number(params[2]),last_occurred_at:Number(params[3]),last_received_at:Number(params[4])};rowCount=1;}
       }else if(sql.startsWith("UPDATE sentinel_broker_accounting_state")){
-        if(!this.failProjectionUpdate){this.state=JSON.parse(String(params[3]));rowCount=1;}
+        if(!this.failProjectionUpdate){const stateParam=sql.includes("state_json=$3")?params[2]:params[3];this.state=JSON.parse(String(stateParam));rowCount=1;}
       }else throw new Error("Unexpected SQL in fake: "+sql);
       return {rows:rows as Row[],rowCount};
     }};
