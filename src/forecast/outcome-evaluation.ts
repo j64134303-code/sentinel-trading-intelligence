@@ -45,6 +45,7 @@ export interface ForecastEvaluation {
   baselineBrierScore: number;
   logLoss: number;
   netDirectionalReturnBps: number;
+  realizedCostForecastErrorBps: number;
   beatBaseRate: boolean;
   evaluatedAt: number;
   isTradeInstruction: false;
@@ -135,7 +136,8 @@ export function evaluateForecastOutcome(
     symbol: forecast.symbol, horizonMs: forecast.horizonMs, modelVersion: forecast.modelVersion,
     calibrationVersion: forecast.calibrationVersion, actual, decision, brierScore: score,
     baselineBrierScore: baselineScore, logLoss: logLoss(probs[0], probs[1], probs[2], actual),
-    netDirectionalReturnBps, beatBaseRate: score < baselineScore,
+    netDirectionalReturnBps, realizedCostForecastErrorBps: outcome.realizedRoundTripCostBps - forecast.estimatedRoundTripCostBps,
+    beatBaseRate: score < baselineScore,
     evaluatedAt: outcome.realizedAt, isTradeInstruction: false
   };
 }
