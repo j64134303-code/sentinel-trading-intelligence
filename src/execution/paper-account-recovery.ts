@@ -47,6 +47,7 @@ export function verifyPaperAccountHistory(
     return { valid: false, verifiedEvents: 0, expectedSequence: 0, reasons: ["Opening/current account snapshot is invalid"] };
   }
   let expectedSequence = 0;
+  let verifiedEvents = 0;
   let previousState = openingState;
   const seenOrders = new Set<string>();
   for (const event of events) {
@@ -86,6 +87,7 @@ export function verifyPaperAccountHistory(
       break;
     }
     previousState = event.state_after;
+    verifiedEvents += 1;
   }
   if (reasons.length === 0 && expectedSequence !== currentState.sequence) {
     reasons.push("Persisted account sequence does not match the complete event history");
@@ -95,7 +97,7 @@ export function verifyPaperAccountHistory(
   }
   return {
     valid: reasons.length === 0,
-    verifiedEvents: reasons.length === 0 ? events.length : Math.max(0, expectedSequence - (events.length ? 1 : 0)),
+    verifiedEvents,
     expectedSequence,
     reasons
   };
