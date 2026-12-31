@@ -36,7 +36,7 @@ The long-term product requirement is to build Sentinel as its own trading platfo
 
 Paper executions can now be applied to an isolated account ledger with quote-currency cash, net positions, average entry, realised P&L events, fees, and initial margin. The PostgreSQL store uses row locking, compare-and-swap sequence checks, idempotent order keys, and append-only account events. Apply migration `007_sentinel_paper_account_ledger.sql` before using the store.
 
-This ledger deliberately does not pretend to calculate full account-currency equity: multi-currency FX conversion and mark-to-market/unrealised P&L must be supplied by independently verified valuation marks. It is paper-only and has no broker order capability. See [paper account ledger](src/execution/paper-account-ledger.ts) and [PostgreSQL account store](src/execution/postgres-paper-account-store.ts).
+This ledger deliberately does not pretend to calculate full account-currency equity: multi-currency FX conversion and mark-to-market/unrealised P&L must be supplied by independently verified valuation marks. It is paper-only and has no broker order capability. The [accounted paper-trading orchestrator](src/execution/accounted-paper-trading-service.ts) connects the personal approval/automatic gate, paper execution journal, and transactional account store. Dedicated tests cover the ledger and orchestration. See [paper account ledger](src/execution/paper-account-ledger.ts) and [PostgreSQL account store](src/execution/postgres-paper-account-store.ts).
 
 ## Personal paper-trading lifecycle
 
