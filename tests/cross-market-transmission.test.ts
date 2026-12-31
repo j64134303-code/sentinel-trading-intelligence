@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import {explainCrossMarketTransmission,type CrossMarketTransmissionEvidence,type CrossMarketTransmissionPolicy} from "../src/market/cross-market-transmission.ts";
 const now=1_800_000_000_000;
 const policy:CrossMarketTransmissionPolicy={minimumIndependentGroups:2,minimumCalibrationSamples:40,maximumFactorAbsZScore:4,maximumAbsBeta:500,maximumBetaDriftPct:20,maximumMarkets:10,maximumFactors:20};
-type MutableMarket=Omit<CrossMarketTransmissionEvidence["markets"][number],"factors">&{factors:Array<CrossMarketTransmissionEvidence["markets"][number]["factors"][number]>};\ntype MutableEvidence=Omit<CrossMarketTransmissionEvidence,"factors"|"markets">&{factors:Array<CrossMarketTransmissionEvidence["factors"][number]>;markets:MutableMarket[]};\nfunction make():MutableEvidence{return {eventId:"policy-surprise-1",eventCategory:"CENTRAL_BANK",now,maxAgeMs:60_000,
+type MutableMarket=Omit<CrossMarketTransmissionEvidence["markets"][number],"factors">&{factors:Array<CrossMarketTransmissionEvidence["markets"][number]["factors"][number]>};
+type MutableEvidence=Omit<CrossMarketTransmissionEvidence,"factors"|"markets">&{factors:Array<CrossMarketTransmissionEvidence["factors"][number]>;markets:MutableMarket[]};
+function make():MutableEvidence{return {eventId:"policy-surprise-1",eventCategory:"CENTRAL_BANK",now,maxAgeMs:60_000,
  factors:[{factor:"REAL_YIELDS",valueZScore:1,observedAt:now-1000,availableAt:now-900,vintageId:"v1",sourceGroups:["a","b"]},{factor:"USD",valueZScore:0.5,observedAt:now-1000,availableAt:now-900,vintageId:"v2",sourceGroups:["c","d"]}],
  markets:[
  {symbol:"EURUSD",assetClass:"FOREX",horizonSeconds:3600,observedReturnBps:-30,observedAt:now-500,availableAt:now-400,regimeId:"rates",calibrationId:"fx-v1",calibrationSamples:100,calibratedAt:now-10000,factors:[{factor:"REAL_YIELDS",betaBpsPerSigma:-20,previousBetaBpsPerSigma:-20},{factor:"USD",betaBpsPerSigma:-20,previousBetaBpsPerSigma:-20}]},
