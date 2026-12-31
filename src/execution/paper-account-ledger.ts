@@ -118,7 +118,7 @@ export function applyPaperExecutionToAccount(
    }
    if(!finite(newUnits)||!finite(average)||!finite(realisedThis))return rejected(["Paper position arithmetic overflow"]);
    realised+=realisedThis;
-   const margin=minor(Math.abs(newUnits)*average*instrument.unitsPerOrderUnit*0+Math.abs(newUnits)*average*instrument.initialMarginRate,instrument.quoteCurrency,policy);
+   const margin=minor(Math.abs(newUnits)*average*instrument.initialMarginRate,instrument.quoteCurrency,policy);
    const next:PaperPosition={symbol:instrument.symbol,quoteCurrency:instrument.quoteCurrency,signedUnits:newUnits,averageEntryPrice:average,
     realisedPnlMinor:(old?.realisedPnlMinor??0)+minor(realisedThis,instrument.quoteCurrency,policy),marginUsedMinor:margin};
    if(Math.abs(newUnits)<1e-10){if(index>=0)positions.splice(index,1);}
