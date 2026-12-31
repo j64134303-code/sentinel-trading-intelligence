@@ -53,7 +53,7 @@ test("snapshot replay and persistence failure never report a false reconciliatio
  const first=await ingestAuthenticatedBrokerSnapshot(x.raw,x.headers,credential,store,metrics,now);
  assert.equal(first.status,"RECONCILED");
  const replay=await ingestAuthenticatedBrokerSnapshot(x.raw,x.headers,credential,store,metrics,now);
- assert.equal(replay.status,"PERSISTENCE_UNAVAILABLE");
+ assert.deepEqual(replay,{status:"REJECTED",reason:"SNAPSHOT_REPLAY"});
 });
 
 test("stale independent equity and margin valuation durably halts the account",async()=>{
