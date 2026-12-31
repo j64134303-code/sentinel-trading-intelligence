@@ -8,6 +8,7 @@ export interface PaperBookSnapshot {
   eventAt: number;
   receivedAt: number;
   sequence: number;
+  authenticationProof: string;
   bids: readonly PaperBookLevel[];
   asks: readonly PaperBookLevel[];
 }
