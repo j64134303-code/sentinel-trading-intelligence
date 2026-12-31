@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/cloudflare/worker.ts";
 
-const env={TWELVE_DATA_API_KEY:"twelve-data-test-key",SENTINEL_API_ACCESS_TOKEN:"sentinel-test-token-that-is-longer-than-32-chars"};
+const env={SENTINEL_API_ACCESS_TOKEN:"sentinel-test-token-that-is-longer-than-32-chars"};
 const auth={Authorization:"Bearer "+env.SENTINEL_API_ACCESS_TOKEN};
 async function withFetch<T>(mock:typeof fetch,run:()=>Promise<T>):Promise<T>{
  const original=globalThis.fetch;globalThis.fetch=mock;
@@ -14,27 +14,44 @@ test("cloud Worker requires bearer auth and rejects non-GET methods",async()=>{
  const mutation=await worker.fetch(new Request("https://sentinel.test/health",{method:"POST",headers:auth}),env);
  assert.equal(mutation.status,405);
 });
-test("cloud Worker returns only midpoint research data, never executable bid/ask",async()=>{
- await withFetch(async()=>new Response(JSON.stringify({symbol:"EUR/USD",datetime:"2026-12-31 11:59:00",close:"1.10025"}),{status:200}),async()=>{
-  const response=await worker.fetch(new Request("https://sentinel.test/market/forex/midpoint?symbol=EUR/USD",{headers:auth}),env);
+test("cloud Worker returns validated Biquote bid/ask research quote, never executable pricing",async()=>{
+ await withFetch(async(input)=>{
+  assert.match(String(input),/https:\/\/biquote\.io\/api\/EURUSD\?allowStale=false/);
+  return new Response(JSON.stringify({symbol:"EURUSD",bid:1.1,ask:1.1002,mid:1.1001,timestamp:"2026-12-31T17:59:53Z",quoteAgeSeconds:1,stale:false,marketState:"open",source:"test-feed"}),{status:200});
+ },async()=>{
+  const response=await worker.fetch(new Request("https://sentinel.test/market/forex/quote?symbol=EUR/USD",{headers:auth}),env);
   const body=await response.json() as Record<string,unknown>;
   assert.equal(response.status,200);assert.equal(body.status,"RESEARCH_ONLY");assert.equal(body.executionEligible,false);
-  assert.equal("bid" in body,false);assert.equal("ask" in body,false);assert.equal(body.midpoint,1.10025);
+  assert.equal(body.bid,1.1);assert.equal(body.ask,1.1002);assert.equal(body.mid,1.1001);
+  assert.equal(body.source,"test-feed");assert.equal(body.quoteAgeSeconds,1);
+  assert.equal(body.priceType,"INDICATIVE_THIRD_PARTY_QUOTE");
  });
 });
-test("cloud Worker validates candle requests and marks result research-only",async()=>{
- const values=Array.from({length:30},(_,i)=>({datetime:new Date(Date.now()-(30-i)*60_000).toISOString().replace("T"," ").slice(0,19),open:"1.1",high:"1.101",low:"1.099",close:"1.1005"}));
- await withFetch(async()=>new Response(JSON.stringify({meta:{symbol:"EUR/USD",interval:"5min"},values}),{status:200}),async()=>{
+test("cloud Worker validates Biquote candle requests and marks result research-only",async()=>{
+ const bars=Array.from({length:30},(_,i)=>({openTime:new Date(Date.now()-(30-i)*300_000).toISOString(),open:1.1,high:1.101,low:1.099,close:1.1005,volume:0,tickVolume:20,isOpen:false}));
+ await withFetch(async(input)=>{
+  assert.match(String(input),/https:\/\/biquote\.io\/api\/EURUSD\/ohlc\?interval=5m&limit=30/);
+  return new Response(JSON.stringify({symbol:"EURUSD",interval:"5m",bars}),{status:200});
+ },async()=>{
   const bad=await worker.fetch(new Request("https://sentinel.test/market/forex/candles?symbol=EUR/USD&interval=M2&count=30",{headers:auth}),env);
   assert.equal(bad.status,400);
   const good=await worker.fetch(new Request("https://sentinel.test/market/forex/candles?symbol=EUR/USD&interval=M5&count=30",{headers:auth}),env);
   const body=await good.json() as Record<string,unknown>;
   assert.equal(good.status,200);assert.equal(body.status,"RESEARCH_ONLY");assert.equal(body.executionEligible,false);
   assert.equal(Array.isArray(body.candles),true);
+  assert.equal((body.candles as Array<{complete:boolean}>).every(c=>c.complete),true);
  });
 });
-test("cloud Worker fails closed when application secrets are absent or weak",async()=>{
- const weak={TWELVE_DATA_API_KEY:"tiny",SENTINEL_API_ACCESS_TOKEN:"short"};
+test("cloud Worker rejects stale and closed Biquote quotes",async()=>{
+ for(const patch of [{stale:true},{marketState:"closed"},{quoteAgeSeconds:400}]){
+  await withFetch(async()=>new Response(JSON.stringify({symbol:"EURUSD",bid:1.1,ask:1.1002,mid:1.1001,timestamp:"2026-12-31T17:59:53Z",quoteAgeSeconds:1,stale:false,marketState:"open",...patch}),{status:200}),async()=>{
+   const response=await worker.fetch(new Request("https://sentinel.test/market/forex/quote?symbol=EUR/USD",{headers:auth}),env);
+   assert.equal(response.status,502);
+  });
+ }
+});
+test("cloud Worker fails closed when application secret is absent or weak",async()=>{
+ const weak={SENTINEL_API_ACCESS_TOKEN:"short"};
  const response=await worker.fetch(new Request("https://sentinel.test/health",{headers:{Authorization:"Bearer short"}}),weak);
  assert.equal(response.status,503);
 });
