@@ -7,8 +7,9 @@ import type {PaperJournalSqlDatabase,PaperJournalSqlTransaction,PaperJournalSqlR
 import type {PaperAccountState} from "../src/execution/paper-account-ledger.ts";
 import {simulatePaperIOC,type PaperIOCOrder,type PaperBookSnapshot} from "../src/execution/paper-execution.ts";
 class FakeDb implements PaperJournalSqlDatabase {
- row:PaperAccountState|null=null;events:unknown[]=[];
+ row:PaperAccountState|null=null;events:unknown[]=[];failNextAccountUpdate=false;private tail:Promise<void>=Promise.resolve();
  async transaction<T>(work:(tx:PaperJournalSqlTransaction)=>Promise<T>):Promise<T>{
+  let release!:()=>void;const prior=this.tail;this.tail=new Promise<void>(resolve=>{release=resolve;});await prior;
   const before=this.row,events=[...this.events];
   const tx:PaperJournalSqlTransaction={query:async <Row extends Record<string,unknown>=Record<string,unknown>>(sql:string,params:readonly unknown[]=[]):Promise<PaperJournalSqlResult<Row>>=>{
    if(sql.includes("INSERT INTO sentinel_private.paper_accounts")){
@@ -25,13 +26,14 @@ class FakeDb implements PaperJournalSqlDatabase {
    }
    if(sql.startsWith("UPDATE sentinel_private.paper_accounts")){
     if(!this.row||this.row.accountId!==params[0])return {rows:[],rowCount:0};
+    if(params.length>2&&this.failNextAccountUpdate){this.failNextAccountUpdate=false;throw new Error("simulated database crash before commit");}
     if(params.length===2){this.row=JSON.parse(String(params[1])) as PaperAccountState;return {rows:[],rowCount:1};}
     if(this.row.sequence!==Number(params[3]))return {rows:[],rowCount:0};
     this.row=JSON.parse(String(params[2])) as PaperAccountState;return {rows:[],rowCount:1};
    }
    throw new Error("Unexpected SQL in fake DB: "+sql);
   }};
-  try{return await work(tx);}catch(error){this.row=before;this.events=events;throw error;}
+  try{return await work(tx);}catch(error){this.row=before;this.events=events;throw error;}finally{release();}
  }
 }
 const order:PaperIOCOrder={orderId:"db-order-1",strategyId:"fx-v1",symbol:"EURUSD",side:"BUY",quantity:1,limitPrice:1.2,submittedAt:9600,arrivalAt:9700};
@@ -85,8 +87,8 @@ test("account recovery verifies complete ordered immutable history",async()=>{
  const p=db.events[0] as readonly unknown[];
  const event:PaperAccountHistoryEvent={
   account_id:String(p[0]),account_sequence:Number(p[1]),order_id:String(p[2]),result_fingerprint:String(p[3]),state_fingerprint:String(p[4]),
-  order_payload:p[5] as PaperIOCOrder,execution_result:p[6] as PaperExecutionResult,
-  instrument_payload:p[7] as typeof instrument,state_after:p[8] as PaperAccountState
+  order_payload:JSON.parse(String(p[5])) as PaperIOCOrder,execution_result:JSON.parse(String(p[6])) as PaperExecutionResult,
+  instrument_payload:JSON.parse(String(p[7])) as typeof instrument,state_after:JSON.parse(String(p[8])) as PaperAccountState
  };
  const current=await store.get("db-account");
  const valid=verifyPaperAccountHistory(opening,current,[event]);
@@ -99,4 +101,29 @@ test("account recovery verifies complete ordered immutable history",async()=>{
  assert.equal(alteredState.valid,false);
  const reordered=verifyPaperAccountHistory(opening,current,[{...event,account_sequence:2}]);
  assert.equal(reordered.valid,false);
+});
+
+
+test("Postgres account transaction rolls back event and state after a simulated crash",async()=>{
+ const db=new FakeDb(),store=new PostgresPaperAccountStore(db);
+ await store.create("db-account","USD",[{currency:"USD",amountMinor:100000}]);
+ db.failNextAccountUpdate=true;
+ await assert.rejects(()=>store.apply("db-account",order,result,instrument,policy,10000),/simulated database crash/);
+ assert.equal(db.events.length,0);assert.equal((await store.get("db-account")).sequence,0);
+ const retry=await store.apply("db-account",order,result,instrument,policy,10000);
+ assert.equal(retry.accepted,true);assert.equal(db.events.length,1);assert.equal((await store.get("db-account")).sequence,1);
+});
+
+test("concurrent paper executions serialize and receive distinct account sequences",async()=>{
+ const db=new FakeDb(),store=new PostgresPaperAccountStore(db);
+ await store.create("db-account","USD",[{currency:"USD",amountMinor:100000}]);
+ const secondOrder={...order,orderId:"db-order-2"};
+ const secondResult=simulatePaperIOC(secondOrder,book,{maxBookAgeMs:2000,maxFutureSkewMs:100,maximumLevels:3,adverseSlippageBps:0,commissionBps:1},10000);
+ const [a,b]=await Promise.all([
+  store.apply("db-account",order,result,instrument,policy,10000),
+  store.apply("db-account",secondOrder,secondResult,instrument,policy,10000)
+ ]);
+ assert.equal(a.accepted,true);assert.equal(b.accepted,true);
+ const sequences=db.events.map(e=>Number((e as readonly unknown[])[1])).sort((x,y)=>x-y);
+ assert.deepEqual(sequences,[1,2]);assert.equal((await store.get("db-account")).sequence,2);
 });
