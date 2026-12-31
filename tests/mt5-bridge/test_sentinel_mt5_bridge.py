@@ -14,6 +14,13 @@ TOKEN = "unit-test-token-with-at-least-thirty-two-characters"
 
 
 class FakeMT5:
+    TIMEFRAME_M1 = 1
+
+    def copy_rates_from_pos(self, symbol, timeframe, start, count):
+        return [{"time": 1700000000 + i * 60, "open": 1.1, "high": 1.101,
+                 "low": 1.099, "close": 1.1005, "tick_volume": 10}
+                for i in range(30)]
+
     def terminal_info(self):
         return SimpleNamespace(connected=True)
 
@@ -65,8 +72,22 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(body["symbol"], "EURUSD")
         self.assertGreater(body["ask"], body["bid"])
 
+
+    def test_candles_are_read_only_and_chronological(self):
+        status, body = self.request("/candles?symbol=EURUSD&timeframe=M1&count=30")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(body["candles"]), 30)
+        self.assertLess(body["candles"][0]["time"], body["candles"][-1]["time"])
+        self.assertEqual(body["timeframe"], "M1")
+
+    def test_invalid_candle_requests_fail_closed(self):
+        self.assertEqual(self.request("/candles")[0], 400)
+        self.assertEqual(self.request("/candles?symbol=EURUSD&timeframe=M1&count=5001")[0], 400)
+        self.assertEqual(self.request("/candles?symbol=../x&timeframe=M1&count=30")[0], 400)
+
     def test_invalid_symbol_and_unknown_route_are_rejected(self):
         self.assertEqual(self.request("/tick?symbol=../account")[0], 400)
+        self.assertEqual(self.request("/tick")[0], 400)
         self.assertEqual(self.request("/orders")[0], 404)
 
     def test_mutating_http_method_is_rejected(self):
