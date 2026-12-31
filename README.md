@@ -229,3 +229,6 @@ A product-aware accounting layer now separates Forex lot/base-unit exposure, spo
 ### Specialist settlement and valuation primitives
 
 Additional instrument-specific primitives calculate bond accrued coupon and dirty price under explicit ACT/360, ACT/365 or 30E/360 conventions; option intrinsic settlement only after expiry with cash versus physical delivery distinguished; futures daily variation cash from authenticated settlement marks; and validation of fresh authenticated venue margin requirements. They deliberately do not claim pre-expiry option fair value, complex bond pricing, independent margin calculation or delivery execution. See `docs/specialist-settlement.md`. These functions are not yet wired into the durable broker ledger or connected to live venue data; execution remains disabled.
+
+
+Specialist position reconciliation now has a versioned event path into the account projection and broker snapshot comparison. Currency cashflow conversion uses explicit per-currency minor-unit precision and rejects values that would require silent rounding; it does not invent FX conversion rates. Specialist position evidence remains broker-authenticated input, not a position inferred from a valuation mark.
