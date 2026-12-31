@@ -9,7 +9,7 @@ function signed(body:unknown,now=1700000000000,keyId="key-current",key=secret){c
 test("valid HMAC binds exact raw body and overrides untrusted auth metadata",()=>{
  const x=signed(payload);const r=authenticateBrokerWebhook(x.raw,x.headers,credential,1700000000000);
  assert.equal(r.authenticated,true);
- if(r.authenticated){assert.equal(r.event.authenticationVerified,true);assert.equal(r.event.receivedAt,10000);assert.equal(r.event.provenanceId,"hmac-sha256:cred-1:key-current");}
+ if(r.authenticated){assert.equal(r.event.authenticationVerified,true);assert.equal(r.event.receivedAt,1700000000000);assert.equal(r.event.provenanceId,"hmac-sha256:cred-1:key-current");}
 });
 test("modified payload, wrong key and wrong account are rejected",()=>{
  const x=signed(payload);
@@ -23,14 +23,14 @@ test("stale timestamps, unknown keys, disabled credentials and short secrets fai
  assert.equal(authenticateBrokerWebhook(x.raw,x.headers,credential,1700000000000).authenticated,false);
  const y=signed(payload,1700000000000,"old-key");
  assert.equal(authenticateBrokerWebhook(y.raw,y.headers,credential,1700000000000).authenticated,false);
- assert.equal(authenticateBrokerWebhook(y.raw,y.headers,{...credential,enabled:false},10000).authenticated,false);
- assert.equal(authenticateBrokerWebhook(y.raw,y.headers,{...credential,keys:[{keyId:"old-key",secret:"short"}]},10000).authenticated,false);
+ assert.equal(authenticateBrokerWebhook(y.raw,y.headers,{...credential,enabled:false},1700000000000).authenticated,false);
+ assert.equal(authenticateBrokerWebhook(y.raw,y.headers,{...credential,keys:[{keyId:"old-key",secret:"short"}]},1700000000000).authenticated,false);
 });
 test("malformed JSON and oversized bodies are rejected",()=>{
  const raw="{";
- const timestamp="10000";
+ const timestamp="1700000000000";
  const signature="sha256="+createHmac("sha256",secret).update(timestamp+"."+raw).digest("hex");
  assert.equal(authenticateBrokerWebhook(raw,{keyId:"key-current",timestamp,signature},credential,1700000000000).authenticated,false);
  const x=signed(payload);
- assert.equal(authenticateBrokerWebhook(x.raw,x.headers,{...credential,maxBodyBytes:5},10000).authenticated,false);
+ assert.equal(authenticateBrokerWebhook(x.raw,x.headers,{...credential,maxBodyBytes:5},1700000000000).authenticated,false);
 });
