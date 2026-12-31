@@ -28,6 +28,7 @@ test("scores a completed forecast against future realized data and base rate", (
   assert.equal(result.decision,"UP");
   assert.ok(result.brierScore < result.baselineBrierScore);
   assert.equal(result.netDirectionalReturnBps,7);
+  assert.equal(result.realizedCostForecastErrorBps,0);
   assert.equal(result.beatBaseRate,true);
   assert.equal(result.isTradeInstruction,false);
 });
