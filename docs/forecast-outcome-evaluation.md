@@ -14,6 +14,9 @@ The realized outcome must identify the same forecast, begin no earlier than the 
 - Brier score against an explicit base-rate distribution.
 - Directional accuracy only among forecasts that clear the configured probability threshold.
 - Abstention rate.
+- Ten-bin reliability tables for each of UP, DOWN and FLAT, plus multiclass expected calibration error (ECE).
+- 95% Wilson interval for directional accuracy among non-abstained forecasts; it is null when no directional forecasts exist.
+- Separate cohorts for each recorded market regime, so a strong trending-market result cannot conceal weak ranging or volatile-market performance.
 - Directional return after realized round-trip costs, without assuming an order was placed.
 
 Summaries are grouped by exact system, asset class, symbol, horizon, model version and calibration version. Samples are never pooled across systems or horizons to hide weak performance. Fewer than the configured minimum samples is INSUFFICIENT_EVIDENCE.
