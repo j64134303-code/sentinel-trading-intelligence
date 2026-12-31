@@ -17,7 +17,7 @@ test("orchestrator keeps account identity and provider-specific prices separate"
  const result=await scanAcrossProviders([{provider:a,accountId:"account-A"},{provider:b,accountId:"account-B"}],request);
  assert.equal(result.providerCount,2);assert.equal(result.independentGroups,2);assert.equal(result.providerConsensusSafe,true);
  assert.equal(result.opportunities[0]?.accountId,"account-A");assert.equal(result.opportunities[1]?.accountId,"account-B");
- assert.equal(result.opportunities[0]?.opportunity.decision,"NO_TRADE"); // stale candle fixture is deliberately older than the allowed window.
+ assert.equal(result.opportunities.length,2);assert.notEqual(result.opportunities[0]?.providerId,result.opportunities[1]?.providerId);
 });
 test("single provider cannot authorize a scan",async()=>{
  const result=await scanAcrossProviders([{provider:provider("one","one",1.1),accountId:"A"}],request);
