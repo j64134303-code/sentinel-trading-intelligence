@@ -14,6 +14,7 @@ export interface BrokerReconciliationMetrics {
  maxValuationAgeMs:number;
 }
 export interface DurableReconciliationResult extends ReconciliationResult {persisted:true;}
+export class BrokerSnapshotReplayError extends Error {constructor(){super("Broker snapshot replay detected; reconciliation result already recorded");this.name="BrokerSnapshotReplayError";}}
 function decode(value:unknown):AccountingState{
  const x=typeof value==="string"?JSON.parse(value):value;
  if(!x||typeof x!=="object")throw new Error("Persisted accounting projection is corrupt");
@@ -73,7 +74,7 @@ export class PostgresBrokerReconciliationStore {
    if(state.brokerId!==snapshot.brokerId||state.accountId!==snapshot.accountId||state.lastSequence!==Number(cursor.rows[0].last_sequence))
     throw new Error("Broker cursor and durable accounting projection disagree");
    const existing=await tx.query<{snapshot_id:string}>("SELECT snapshot_id FROM sentinel_broker_reconciliation WHERE broker_id=$1 AND account_id=$2 AND snapshot_id=$3",[snapshot.brokerId,snapshot.accountId,snapshot.snapshotId]);
-   if(existing.rows.length)throw new Error("Broker snapshot replay detected; reconciliation result already recorded");
+   if(existing.rows.length)throw new BrokerSnapshotReplayError();
    const expected=expectedFromState(state,metrics,[]);
    const baseResult=reconcileBrokerSnapshot(expected,snapshot,now);
    const valuationFresh=metrics.asOf<=now&&now-metrics.asOf<=metrics.maxValuationAgeMs;
