@@ -87,10 +87,10 @@ export function simulatePaperIOC(
     book.receivedAt, book.sequence, now, policy.maxBookAgeMs, policy.maxFutureSkewMs,
     policy.maximumLevels, policy.adverseSlippageBps, policy.commissionBps];
   if (![order.orderId, order.strategyId, order.symbol, book.snapshotId, book.providerId, book.providerGroup].every(x => typeof x === "string" && x.trim()) ||
-      !["BUY", "SELL"].includes(order.side) || !numbers.every(finite) ||
+      !["BUY", "SELL"].includes(order.side) || typeof book.symbol !== "string" || !numbers.every(finite) ||
       order.quantity <= 0 || order.limitPrice <= 0 || order.submittedAt > order.arrivalAt || order.arrivalAt > now ||
-      book.eventAt > book.receivedAt || book.receivedAt > now + policy.maxFutureSkewMs ||
-      now - book.receivedAt > policy.maxBookAgeMs || book.eventAt > order.arrivalAt + policy.maxFutureSkewMs ||
+      book.eventAt > book.receivedAt || book.receivedAt > order.submittedAt ||
+      order.arrivalAt - book.receivedAt > policy.maxBookAgeMs || book.eventAt > order.arrivalAt + policy.maxFutureSkewMs ||
       book.sequence < 0 || !Number.isSafeInteger(book.sequence) ||
       !Number.isInteger(policy.maximumLevels) || policy.maximumLevels < 1 ||
       policy.maxBookAgeMs <= 0 || policy.maxFutureSkewMs < 0 ||
