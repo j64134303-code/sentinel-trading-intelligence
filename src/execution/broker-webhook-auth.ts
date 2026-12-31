@@ -22,23 +22,24 @@ const HEX=/^[0-9a-f]{64}$/i;
  * Signature format: hex HMAC-SHA256(key, UTF8(timestamp + "." + rawBody)).
  * The secret must come from a secret manager/environment binding, never the repository.
  */
-export function authenticateBrokerWebhook(rawBody:string,headers:BrokerWebhookHeaders,credential:BrokerWebhookCredential,now:number):BrokerWebhookAuthResult {
+export function authenticateBrokerWebhook(rawBody:string|Uint8Array,headers:BrokerWebhookHeaders,credential:BrokerWebhookCredential,now:number):BrokerWebhookAuthResult {
  if(!credential||credential.enabled!==true)return fail("CREDENTIAL_DISABLED");
  if(!headers||!headers.keyId?.trim()||!/^\d{13}$/.test(headers.timestamp)||!headers.signature?.startsWith("sha256="))return fail("INVALID_HEADERS");
  const key=credential.keys?.find(x=>x.keyId===headers.keyId);
  if(!key)return fail("UNKNOWN_KEY");
  if(!credential.brokerId?.trim()||!credential.accountId?.trim()||!credential.credentialId?.trim()||typeof key.secret!=="string"||Buffer.byteLength(key.secret,"utf8")<32||!Number.isSafeInteger(credential.maxClockSkewMs)||credential.maxClockSkewMs<1000||!Number.isFinite(now))return fail("INVALID_SECRET_CONFIGURATION");
+ const bodyBytes=typeof rawBody==="string"?Buffer.from(rawBody,"utf8"):Buffer.from(rawBody);
  const maxBytes=credential.maxBodyBytes??1_048_576;
- if(!Number.isSafeInteger(maxBytes)||maxBytes<1||Buffer.byteLength(rawBody,"utf8")>maxBytes)return fail("BODY_TOO_LARGE");
+ if(!Number.isSafeInteger(maxBytes)||maxBytes<1||bodyBytes.byteLength>maxBytes)return fail("BODY_TOO_LARGE");
  const timestamp=Number(headers.timestamp);
  if(!Number.isSafeInteger(timestamp)||Math.abs(now-timestamp)>credential.maxClockSkewMs)return fail("TIMESTAMP_OUTSIDE_WINDOW");
  const supplied=headers.signature.slice(7);
  if(!HEX.test(supplied))return fail("INVALID_HEADERS");
- const expected=createHmac("sha256",key.secret).update(headers.timestamp+"."+rawBody,"utf8").digest();
+ const expected=createHmac("sha256",key.secret).update(headers.timestamp+".","utf8").update(bodyBytes).digest();
  const received=Buffer.from(supplied,"hex");
  if(received.length!==expected.length||!timingSafeEqual(received,expected))return fail("BAD_SIGNATURE");
  let parsed:unknown;
- try{parsed=JSON.parse(rawBody);}catch{return fail("INVALID_EVENT");}
+ try{parsed=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bodyBytes));}catch{return fail("INVALID_EVENT");}
  if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return fail("INVALID_EVENT");
  const candidate=parsed as Record<string,unknown>;
  if(candidate.brokerId!==credential.brokerId||candidate.accountId!==credential.accountId)return fail("ACCOUNT_IDENTITY_MISMATCH");
