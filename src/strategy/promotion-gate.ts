@@ -3,7 +3,7 @@ import type { WalkForwardReport } from "../backtesting/validation.ts";
 export interface IndependentHoldoutEvidence {
   datasetId: string;
   datasetFingerprint: string;
-  sourceGroupIds: readonly string[];
+  sourceGroups: readonly { id: string; observationCount: number }[];
   trainingDataEndAt: number;
   holdoutStartAt: number;
   holdoutEndAt: number;
@@ -73,10 +73,11 @@ export function assessStrategyPromotion(
   if (!evidence || identity.some(x => typeof x !== "string" || !x.trim())) {
     throw new Error("Promotion evidence identity is incomplete");
   }
+  if (!policy) throw new Error("Promotion gate policy is required");
   const p = [policy.minimumFolds, policy.minimumTrades, policy.minimumProfitableFoldPct,
     policy.maximumMedianDrawdownPct, policy.minimumRegimes,
     policy.maximumSourceConcentrationPct, policy.minimumCostStressMultiplier];
-  if (!policy || !p.every(finite) || !Number.isInteger(policy.minimumFolds) || policy.minimumFolds < 2 ||
+  if (!p.every(finite) || !Number.isInteger(policy.minimumFolds) || policy.minimumFolds < 2 ||
       !Number.isInteger(policy.minimumTrades) || policy.minimumTrades < 1 ||
       !Number.isInteger(policy.minimumRegimes) || policy.minimumRegimes < 2 ||
       policy.minimumProfitableFoldPct < 0 || policy.minimumProfitableFoldPct > 100 ||
@@ -85,17 +86,18 @@ export function assessStrategyPromotion(
     throw new Error("Promotion gate policy is invalid");
   }
   const h = evidence.holdout;
-  if (!Array.isArray(h.sourceGroupIds) || h.sourceGroupIds.length < 2 ||
-      h.sourceGroupIds.some(x => typeof x !== "string" || !x.trim()) ||
-      new Set(h.sourceGroupIds).size !== h.sourceGroupIds.length) {
-    reasons.push("Independent holdout requires at least two distinct, identified source groups");
+  if (!Array.isArray(h.sourceGroups) || h.sourceGroups.length < 2 ||
+      h.sourceGroups.some(x => !x || typeof x.id !== "string" || !x.id.trim() || !Number.isInteger(x.observationCount) || x.observationCount < 1) ||
+      new Set(h.sourceGroups.map(x => x.id)).size !== h.sourceGroups.length) {
+    reasons.push("Independent holdout requires at least two distinct source groups with positive observation counts");
   }
   if (!h.isChronological || !h.isIndependent || ![h.trainingDataEndAt,h.holdoutStartAt,h.holdoutEndAt,h.evaluatedAt].every(finite) ||
       h.trainingDataEndAt >= h.holdoutStartAt || h.holdoutStartAt >= h.holdoutEndAt ||
       h.evaluatedAt < h.holdoutEndAt) {
     reasons.push("Independent holdout chronology or independence is not verified");
   }
-  const concentration = h.sourceGroupIds.length ? 100 / h.sourceGroupIds.length : 100;
+  const sourceTotal = (h.sourceGroups ?? []).reduce((sum, x) => sum + (finite(x?.observationCount) ? x.observationCount : 0), 0);
+  const concentration = sourceTotal > 0 ? Math.max(...h.sourceGroups.map(x => x.observationCount)) / sourceTotal * 100 : 100;
   if (concentration > policy.maximumSourceConcentrationPct) {
     reasons.push("Evidence source concentration exceeds the promotion policy");
   }
