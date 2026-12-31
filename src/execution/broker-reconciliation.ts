@@ -1,17 +1,18 @@
 export interface BrokerPosition { instrument: string; quantity: number; side: "LONG" | "SHORT"; averagePrice: number; currency: string; }
 export interface BrokerOrder { clientOrderId: string; brokerOrderId: string; instrument: string; status: "OPEN" | "PARTIALLY_FILLED" | "FILLED" | "CANCELLED" | "REJECTED"; requestedQuantity: number; filledQuantity: number; }
+export interface BrokerSpecialistPosition {kind:string;instrument:string;quantity:number;quoteCurrency:string;averagePrice:number;venue:string;observedAt:number;contract:Readonly<Record<string,string|number>>;}
 export interface BrokerAccountSnapshot {
   brokerId: string; accountId: string; snapshotId: string; sequence: number;
   observedAt: number; receivedAt: number; currency: string; cashMinor: number;
   equityMinor: number; marginUsedMinor: number; positions: BrokerPosition[]; orders: BrokerOrder[];
-  authenticated: boolean; provenanceId: string;
+  authenticated: boolean; provenanceId: string; specialistPositions?:BrokerSpecialistPosition[];
 }
 export interface ExpectedBrokerState {
   brokerId: string; accountId: string; asOf: number; maxAgeMs: number;
   lastSequence: number; knownSnapshotIds: readonly string[];
   currency: string; cashMinor: number; equityMinor: number; marginUsedMinor: number;
   positions: readonly BrokerPosition[]; orders: readonly BrokerOrder[];
-  unknownOrderExposureMinor: number;
+  unknownOrderExposureMinor: number; specialistPositions?:readonly BrokerSpecialistPosition[];
 }
 export type ReconciliationStatus = "RECONCILED" | "HALT";
 export interface ReconciliationResult {
@@ -38,6 +39,8 @@ function samePosition(a: BrokerPosition, b: BrokerPosition): boolean {
   return a.instrument === b.instrument && a.side === b.side && a.quantity === b.quantity &&
     a.averagePrice === b.averagePrice && a.currency === b.currency;
 }
+function stable(value:unknown):string {if(value===null||typeof value!=="object")return JSON.stringify(value);if(Array.isArray(value))return "["+value.map(stable).join(",")+"]";const o=value as Record<string,unknown>;return "{"+Object.keys(o).sort().map(k=>JSON.stringify(k)+":"+stable(o[k])).join(",")+"}";}
+function sameSpecialistPosition(a:BrokerSpecialistPosition,b:BrokerSpecialistPosition):boolean{return stable(a)===stable(b);}
 function sameOrder(a: BrokerOrder, b: BrokerOrder): boolean {
   return a.clientOrderId === b.clientOrderId && a.brokerOrderId === b.brokerOrderId &&
     a.instrument === b.instrument && a.status === b.status &&
@@ -64,6 +67,13 @@ export function reconcileBrokerSnapshot(expected: ExpectedBrokerState, snapshot:
     if (!Number.isSafeInteger(value) || (name === "unknown order exposure" ? value < 0 : value < 0)) fail("Invalid broker " + name);
   }
   if (snapshot.currency !== expected.currency) fail("Account currency mismatch");
+  const brokerSpecial=snapshot.specialistPositions??[],expectedSpecial=expected.specialistPositions??[];
+  const keySpecial=(p:BrokerSpecialistPosition)=>p.venue+"|"+p.instrument;
+  if(!Array.isArray(brokerSpecial)||!Array.isArray(expectedSpecial)||!uniqueKeys(brokerSpecial,keySpecial)||!uniqueKeys(expectedSpecial,keySpecial)||
+    [...brokerSpecial,...expectedSpecial].some(p=>!p.instrument?.trim()||!p.venue?.trim()||!p.kind?.trim()||!Number.isFinite(p.quantity)||p.quantity===0||!Number.isFinite(p.averagePrice)||p.averagePrice<=0||!/^[A-Z]{3}$/.test(p.quoteCurrency)||!Number.isFinite(p.observedAt)||!p.contract||typeof p.contract!=="object")) fail("Invalid or duplicate specialist position records");
+  const brokerSpecialMap=new Map(brokerSpecial.map(p=>[keySpecial(p),p])),expectedSpecialMap=new Map(expectedSpecial.map(p=>[keySpecial(p),p]));
+  for(const [key,p] of brokerSpecialMap){const e=expectedSpecialMap.get(key);if(!e||!sameSpecialistPosition(p,e))fail("Specialist position discrepancy: "+key);}
+  for(const key of expectedSpecialMap.keys())if(!brokerSpecialMap.has(key))fail("Expected specialist position missing at broker: "+key);
   if (snapshot.cashMinor !== expected.cashMinor || snapshot.equityMinor !== expected.equityMinor ||
       snapshot.marginUsedMinor !== expected.marginUsedMinor) fail("Cash, equity or margin discrepancy");
   if (!Array.isArray(snapshot.positions) || !Array.isArray(expected.positions) ||
