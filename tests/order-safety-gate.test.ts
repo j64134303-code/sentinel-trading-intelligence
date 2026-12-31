@@ -4,6 +4,18 @@ import { evaluateOrderSafetyGate } from "../src/execution/order-safety-gate.ts";
 
 const now = 1_800_000_000_000;
 const base = {
+  systemBinding: {
+    tradeId:"order-1",systemId:"trend-system",systemVersion:"1.0.0",strategyId:"fx-trend-v1",strategyVersion:"1.0.0",
+    accountId:"demo-1",accountSystemId:"trend-system",accountMode:"DEMO",requestedMode:"DEMO",market:"FOREX",
+    instrument:"EUR_USD",timeframe:"M5",riskProfileId:"trend-risk",riskProfileSystemId:"trend-system",
+    signalSystemId:"trend-system",signalStrategyId:"fx-trend-v1",signalStrategyVersion:"1.0.0"
+  },
+  systemPolicy: {
+    systemId:"trend-system",systemVersion:"1.0.0",strategyId:"fx-trend-v1",strategyVersion:"1.0.0",
+    accountId:"demo-1",accountSystemId:"trend-system",accountMode:"DEMO",allowedMarkets:["FOREX"],
+    allowedInstruments:["EUR_USD"],allowedTimeframes:["M5"],riskProfileId:"trend-risk",riskProfileSystemId:"trend-system",
+    strategyEnabled:true,strategyQuarantined:false,strategyStage:"DEMO",liveExecutionEnabled:false
+  },
   orderState: "APPROVED" as const,
   explicitApproval: true,
   strategyId: "fx-trend-v1",
@@ -49,4 +61,13 @@ test("stale state and drawdown breach block submission", () => {
 test("missing explicit approval or wrong order state blocks submission", () => {
   const result = evaluateOrderSafetyGate({ ...base, orderState: "SUBMITTING", explicitApproval: false });
   assert.ok(result.reasons.includes("Order is not in APPROVED state with explicit approval"));
+});
+
+test("another system's signal or account cannot pass the order safety identity gate", () => {
+  const result = evaluateOrderSafetyGate({...base, systemBinding:{...base.systemBinding,signalSystemId:"other-system"}});
+  assert.ok(result.reasons.some(x => x.includes("System/strategy/account identity gate failed")));
+});
+test("strategy field must match the bound system identity", () => {
+  const result = evaluateOrderSafetyGate({...base, strategyId:"other-strategy"});
+  assert.ok(result.reasons.includes("Order strategy does not match its bound system identity"));
 });
