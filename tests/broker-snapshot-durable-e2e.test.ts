@@ -25,7 +25,7 @@ class Db implements BrokerAccountingSqlDatabase{
 const now=1700000000000,secret="snapshot-test-secret-at-least-32-bytes";
 const credential={brokerId:"broker",accountId:"acct",credentialId:"cred",enabled:true,keys:[{keyId:"k1",secret}],maxClockSkewMs:30000};
 const initial:AccountingState={brokerId:"broker",accountId:"acct",lastSequence:0,orders:{},fills:[],positions:[{instrument:"EURUSD",quantity:2,side:"LONG",averagePrice:1.08,currency:"USD",realisedPnl:0}],cash:[{currency:"KES",amountMinor:100000}],fees:[],realisedPnl:[],appliedEventIds:{},halted:false,haltReasons:[]};
-const metrics={currency:"KES",equityMinor:120000,marginUsedMinor:20000,unknownOrderExposureMinor:0,asOf:now,maxAgeMs:30000};
+const metrics={currency:"KES",equityMinor:120000,marginUsedMinor:20000,unknownOrderExposureMinor:0,asOf:now,maxSnapshotAgeMs:30000,maxValuationAgeMs:30000};
 function request(overrides:Record<string,unknown>={}){const value={brokerId:"broker",accountId:"acct",snapshotId:"snap-1",sequence:1,observedAt:now-100,currency:"KES",cashMinor:100000,equityMinor:120000,marginUsedMinor:20000,positions:[{instrument:"EURUSD",quantity:2,side:"LONG",averagePrice:1.08,currency:"USD"}],orders:[],...overrides};const raw=JSON.stringify(value),timestamp=String(now);return {raw,headers:{keyId:"k1",timestamp,signature:"sha256="+createHmac("sha256",secret).update(timestamp+"."+raw).digest("hex")}};}
 test("authenticated broker snapshot is compared to durable projection and audit is persisted",async()=>{
  const db=new Db();db.state=initial;
@@ -51,4 +51,21 @@ test("snapshot replay and persistence failure never report a false reconciliatio
  assert.equal(first.status,"RECONCILED");
  const replay=await ingestAuthenticatedBrokerSnapshot(x.raw,x.headers,credential,store,metrics,now);
  assert.equal(replay.status,"PERSISTENCE_UNAVAILABLE");
+});
+
+test("stale independent equity and margin valuation durably halts the account",async()=>{
+ const db=new Db();db.state=initial;const store=new PostgresBrokerReconciliationStore(db),x=request();
+ const stale={...metrics,asOf:now-60000,maxValuationAgeMs:1000};
+ const result=await ingestAuthenticatedBrokerSnapshot(x.raw,x.headers,credential,store,stale,now);
+ assert.equal(result.status,"HALTED");
+ assert.ok(result.status==="HALTED"&&result.result.reasons.some(x=>x.includes("valuation is stale")));
+ assert.equal((db.state as AccountingState).halted,true);
+});
+test("broker position and outstanding-order discrepancies durably halt",async()=>{
+ const db=new Db();db.state={...initial,orders:{"c-1":{clientOrderId:"c-1",brokerOrderId:"b-1",instrument:"EURUSD",side:"BUY",requestedQuantity:1,filledQuantity:0,status:"ACKNOWLEDGED",currency:"USD"}}};
+ const store=new PostgresBrokerReconciliationStore(db);
+ const x=request({positions:[{instrument:"BTCUSD",quantity:1,side:"LONG",averagePrice:90000,currency:"USD"}],orders:[]});
+ const result=await ingestAuthenticatedBrokerSnapshot(x.raw,x.headers,credential,store,metrics,now);
+ assert.equal(result.status,"HALTED");
+ assert.equal((db.state as AccountingState).halted,true);
 });
