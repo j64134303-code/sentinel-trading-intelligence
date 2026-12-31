@@ -75,3 +75,12 @@ test("insufficient folds or regime samples remain inconclusive",()=>{
 test("rejects invalid promotion thresholds",()=>{
   assert.throws(()=>assessStrategyPromotion(evidence(),{...policy,minimumFolds:1}),/policy is invalid/);
 });
+
+test("rejects a forged report containing overlapping or non-expanding folds",()=>{
+  const base=evidence();
+  const folds=[...base.walkForward.folds];
+  folds[1]={...folds[1],testStart:folds[0].testEnd,trainEnd:folds[0].trainEnd-1};
+  const result=assessStrategyPromotion({...base,walkForward:{...base.walkForward,folds}},policy);
+  assert.equal(result.status,"BLOCKED");
+  assert.ok(result.reasons.some(x=>x.includes("overlapping")));
+});
