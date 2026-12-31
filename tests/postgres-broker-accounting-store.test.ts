@@ -74,3 +74,13 @@ test("missing projection after cursor advancement fails closed",async()=>{
  await assert.rejects(()=>store.apply(makeEvent({sequence:5}),{...initial,lastSequence:0},110,1000),/state is missing/);
  assert.equal(db.events.size,0);
 });
+
+test("specialist position evidence commits to durable account state atomically",async()=>{
+ const db=new FakeDatabase();const store=new PostgresBrokerAccountingStore(db);
+ const specialistPosition={kind:"FOREX" as const,instrument:"EURUSD",quantity:2,unitsPerLot:100000,baseCurrency:"EUR",quoteCurrency:"USD",averagePrice:1.08,venue:"FX-VENUE",observedAt:100};
+ const r=await store.apply(makeEvent({type:"SPECIALIST_POSITION_RECONCILED",specialistPosition,clientOrderId:undefined,brokerOrderId:undefined,instrument:undefined,quantity:undefined,price:undefined,currency:undefined}),initial,110,1000);
+ assert.equal(r.accepted,true);
+ assert.equal((db.state as AccountingState).specialistPositions?.[0]?.instrument,"EURUSD");
+ assert.equal(db.events.size,1);
+ assert.equal(db.cursor.last_sequence,1);
+});
