@@ -26,7 +26,7 @@ class Db implements BrokerAccountingSqlDatabase{
 const now=1700000000000,secret="snapshot-test-secret-at-least-32-bytes";
 const credential={brokerId:"broker",accountId:"acct",credentialId:"cred",enabled:true,keys:[{keyId:"k1",secret}],maxClockSkewMs:30000};
 const initial:AccountingState={brokerId:"broker",accountId:"acct",lastSequence:0,orders:{},fills:[],positions:[{instrument:"EURUSD",quantity:2,side:"LONG",averagePrice:1.08,currency:"USD",realisedPnl:0}],cash:[{currency:"KES",amountMinor:100000}],fees:[],realisedPnl:[],appliedEventIds:{},halted:false,haltReasons:[]};
-const metrics={currency:"KES",equityMinor:120000,marginUsedMinor:20000,unknownOrderExposureMinor:0,asOf:now,maxSnapshotAgeMs:30000,maxValuationAgeMs:30000};
+const metrics={currency:"KES",cashMinor:100000,equityMinor:120000,marginUsedMinor:20000,unknownOrderExposureMinor:0,asOf:now,maxSnapshotAgeMs:30000,maxValuationAgeMs:30000};
 function request(overrides:Record<string,unknown>={}){const value={brokerId:"broker",accountId:"acct",snapshotId:"snap-1",sequence:1,observedAt:now-100,currency:"KES",cashMinor:100000,equityMinor:120000,marginUsedMinor:20000,positions:[{instrument:"EURUSD",quantity:2,side:"LONG",averagePrice:1.08,currency:"USD"}],orders:[],...overrides};const raw=JSON.stringify(value),timestamp=String(now);return {raw,headers:{keyId:"k1",timestamp,signature:"sha256="+createHmac("sha256",secret).update(timestamp+"."+raw).digest("hex")}};}
 test("authenticated broker snapshot is compared to durable projection and audit is persisted",async()=>{
  const db=new Db();db.state=initial;
