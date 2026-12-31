@@ -9,7 +9,8 @@
   "scripts": {
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "verify": "npm run typecheck && npm test"
+    "verify": "npm run typecheck && npm test",
+    "build": "npm run typecheck"
   },
   "devDependencies": {
     "@types/node": "^22.15.30",
