@@ -83,7 +83,7 @@ export function verifyPaperAccountHistory(
       break;
     }
     const applied = event.state_after.appliedOrders?.[event.order_id];
-    if (typeof applied !== "string" || !applied.length) {
+    if (typeof applied !== "string" || applied !== canonical({ order: event.order_payload, result: event.execution_result, instrument: event.instrument_payload })) {
       reasons.push("Account event state does not record its applied order");
       break;
     }
