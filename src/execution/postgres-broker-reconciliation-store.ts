@@ -5,6 +5,7 @@ type Cursor={last_sequence:number|string};
 type StateRow={state_json:unknown};
 export interface BrokerReconciliationMetrics {
  currency:string;
+ cashMinor:number;
  equityMinor:number;
  marginUsedMinor:number;
  unknownOrderExposureMinor:number;
@@ -24,16 +25,15 @@ function decode(value:unknown):AccountingState{
  return s;
 }
 function expectedFromState(state:AccountingState,metrics:BrokerReconciliationMetrics,knownSnapshotIds:readonly string[]):ExpectedBrokerState{
- if(!/^[A-Z]{3}$/.test(metrics.currency)||![metrics.equityMinor,metrics.marginUsedMinor,metrics.unknownOrderExposureMinor].every(Number.isSafeInteger)||
- metrics.equityMinor<0||metrics.marginUsedMinor<0||metrics.unknownOrderExposureMinor<0||
+ if(!/^[A-Z]{3}$/.test(metrics.currency)||![metrics.cashMinor,metrics.equityMinor,metrics.marginUsedMinor,metrics.unknownOrderExposureMinor].every(Number.isSafeInteger)||
+ metrics.cashMinor<0||metrics.equityMinor<0||metrics.marginUsedMinor<0||metrics.unknownOrderExposureMinor<0||
  !Number.isSafeInteger(metrics.asOf)||!Number.isSafeInteger(metrics.maxSnapshotAgeMs)||metrics.maxSnapshotAgeMs<0||!Number.isSafeInteger(metrics.maxValuationAgeMs)||metrics.maxValuationAgeMs<0)throw new Error("Invalid independent account valuation or reconciliation metrics");
- const cash=state.cash.find(x=>x.currency===metrics.currency);
  const positions:BrokerPosition[]=state.positions.map(p=>({instrument:p.instrument,quantity:p.quantity,side:p.side,averagePrice:p.averagePrice,currency:p.currency}));
  const status:Record<AccountingOrder["status"],BrokerOrder["status"]>={ACKNOWLEDGED:"OPEN",PARTIALLY_FILLED:"PARTIALLY_FILLED",FILLED:"FILLED",CANCELLED:"CANCELLED",REJECTED:"REJECTED"};
  const orders:BrokerOrder[]=Object.values(state.orders).map(o=>({clientOrderId:o.clientOrderId,brokerOrderId:o.brokerOrderId,instrument:o.instrument,status:status[o.status],requestedQuantity:o.requestedQuantity,filledQuantity:o.filledQuantity}));
  const specialistPositions:BrokerSpecialistPosition[]=(state.specialistPositions??[]).map(p=>({kind:p.kind,instrument:p.instrument,quantity:p.quantity,quoteCurrency:p.quoteCurrency,averagePrice:p.averagePrice,venue:p.venue,observedAt:p.observedAt,contract:p.contract,sourceEventId:p.sourceEventId}));
  return {brokerId:state.brokerId,accountId:state.accountId,asOf:metrics.asOf,maxAgeMs:metrics.maxSnapshotAgeMs,lastSequence:state.lastSequence,knownSnapshotIds,
-  currency:metrics.currency,cashMinor:cash?.amountMinor??0,equityMinor:metrics.equityMinor,marginUsedMinor:metrics.marginUsedMinor,
+  currency:metrics.currency,cashMinor:metrics.cashMinor,equityMinor:metrics.equityMinor,marginUsedMinor:metrics.marginUsedMinor,
   positions,orders,unknownOrderExposureMinor:metrics.unknownOrderExposureMinor,specialistPositions};
 }
 /** Locks the persisted account projection, reconciles it, records the immutable result and persists any halt atomically. */
