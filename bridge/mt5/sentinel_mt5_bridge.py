@@ -125,7 +125,7 @@ def build_server(mt5, token: str, host: str = "127.0.0.1", port: int = 8765):
                 if constant is None:
                     self._send(503, {"error": "timeframe_unavailable"})
                     return
-                rates = mt5.copy_rates_from_pos(symbol, constant, 0, count)
+                rates = mt5.copy_rates_from_pos(symbol, constant, 1, count)
                 if rates is None or len(rates) < 30:
                     self._send(503, {"error": "candles_unavailable"})
                     return
