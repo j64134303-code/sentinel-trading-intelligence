@@ -55,3 +55,33 @@ test("stale operational snapshot blocks operation", () => {
   const result = evaluateOperationalGate(healthy,100000);
   assert.ok(result.reasons.some(r => r.includes("snapshot is stale")));
 });
+
+test("NaN, infinity and missing numeric evidence fail closed", () => {
+  const cases = [
+    {...healthy, marketFeed:{...healthy.marketFeed, ageMs:Number.NaN}},
+    {...healthy, broker:{...healthy.broker, maxHeartbeatAgeMs:Number.POSITIVE_INFINITY}},
+    {...healthy, clock:{...healthy.clock, absoluteSkewMs:Number.NaN}},
+    {...healthy, recovery:{...healthy.recovery, maximumBackupAgeMs:Number.NaN}}
+  ];
+  for (const snapshot of cases) {
+    const result = evaluateOperationalGate(snapshot, 1000);
+    assert.equal(result.permittedToAnalyse, false);
+    assert.equal(result.permittedToPrepareOrder, false);
+    assert.equal(result.permittedToSubmitOrder, false);
+    assert.ok(result.reasons.length > 0);
+  }
+});
+
+test("missing sections and invalid control types fail closed without throwing", () => {
+  const missing = evaluateOperationalGate({...healthy, broker:undefined} as unknown as OperationalSnapshot, 1000);
+  assert.equal(missing.permittedToPrepareOrder, false);
+  const malformed = evaluateOperationalGate({...healthy, controls:{...healthy.controls, killSwitchActive:undefined}} as unknown as OperationalSnapshot, 1000);
+  assert.equal(malformed.permittedToPrepareOrder, false);
+});
+
+test("invalid negative limits and unknown health states fail closed", () => {
+  const negative = evaluateOperationalGate({...healthy, marketFeed:{...healthy.marketFeed, maxAgeMs:-1}}, 1000);
+  const unknown = evaluateOperationalGate({...healthy, venue:{...healthy.venue, state:"OK" as never}}, 1000);
+  assert.equal(negative.permittedToPrepareOrder, false);
+  assert.equal(unknown.permittedToPrepareOrder, false);
+});
