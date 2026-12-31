@@ -159,6 +159,13 @@ export function applyAcceptedBrokerEvent(state:AccountingState,event:BrokerEvent
     } else if(event.type==="SPECIALIST_POSITION_RECONCILED"){
       const p=event.specialistPosition;
       if(!p||!p.instrument?.trim()||!p.venue?.trim()||!validNumber(p.quantity)||p.quantity===0||!validNumber(p.averagePrice)||p.averagePrice<=0||!/^[A-Z]{3}$/.test(p.quoteCurrency)||!Number.isFinite(p.observedAt)||p.observedAt>event.occurredAt)return halt(state,["Specialist position evidence is invalid"]);
+      if(p.kind==="FOREX"&&(!/^[A-Z]{3}$/.test(p.baseCurrency)||p.baseCurrency===p.quoteCurrency||!validNumber(p.unitsPerLot)||p.unitsPerLot<=0))return halt(state,["Forex position contract specification is invalid"]);
+      if(p.kind==="SPOT"&&(!validNumber(p.unitsPerContract)||p.unitsPerContract<=0))return halt(state,["Spot position contract specification is invalid"]);
+      if(p.kind==="CFD"&&(!validNumber(p.unitsPerContract)||p.unitsPerContract<=0||!validNumber(p.contractMultiplier)||p.contractMultiplier<=0))return halt(state,["CFD position contract specification is invalid"]);
+      if(p.kind==="FUTURE"&&(!validNumber(p.contractMultiplier)||p.contractMultiplier<=0||!Number.isFinite(p.expiryAt)||p.expiryAt<=event.occurredAt))return halt(state,["Future position contract specification is invalid"]);
+      if(p.kind==="PERPETUAL"&&(!validNumber(p.contractMultiplier)||p.contractMultiplier<=0||!Number.isSafeInteger(p.fundingIntervalMs)||p.fundingIntervalMs<=0))return halt(state,["Perpetual position contract specification is invalid"]);
+      if(p.kind==="OPTION"&&(!validNumber(p.contractMultiplier)||p.contractMultiplier<=0||!validNumber(p.strike)||p.strike<=0||!Number.isFinite(p.expiryAt)||p.expiryAt<=event.occurredAt))return halt(state,["Option position contract specification is invalid"]);
+      if(p.kind==="BOND"&&(!validNumber(p.faceValuePerUnit)||p.faceValuePerUnit<=0||!validNumber(p.annualCouponRate)||p.annualCouponRate<0||!Number.isFinite(p.maturityAt)||p.maturityAt<=event.occurredAt))return halt(state,["Bond position contract specification is invalid"]);
       const {kind,instrument,quantity,quoteCurrency,averagePrice,venue,observedAt,...contract}=p;
       specialistPositions=specialistPositions.filter(x=>!(x.instrument===instrument&&x.venue===venue));
       specialistPositions.push({kind,instrument,quantity,quoteCurrency,averagePrice,venue,observedAt,contract,sourceEventId:event.eventId});
