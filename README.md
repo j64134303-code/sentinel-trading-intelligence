@@ -16,6 +16,10 @@ A broker-neutral, safety-first trading intelligence foundation. This repository 
 - Conservative risk guardian and decision screening.
 - Automated typecheck and test workflow.
 
+## Phone-independent cloud market data
+
+The Cloudflare Worker and Twelve Data research adapter provide a computer-independent, authenticated research-data gateway. It returns aggregated midpoint observations and historical OHLC candles only; it does not create synthetic bid/ask quotes, connect a broker, or execute trades. Deployment requires user-owned Cloudflare and Twelve Data credentials stored as repository/Worker secrets. See [cloud market data setup](docs/cloud-market-data.md). The free Twelve Data plan has usage and personal/internal-use licensing limits; this adapter is not a commercial redistribution service.
+
 ## Free global trading-resource audit
 
 See [free global resource audit](docs/free-global-resource-audit.md) for reviewed open-source trading engines, official free market/macro/filings data, free-tier market APIs, research tools, licensing and provenance cautions, and a staged adoption order. The catalogue is research only: no provider is considered integrated or production-safe until its own adapter passes Sentinel's provenance, freshness, sequence, licensing and recovery tests.
