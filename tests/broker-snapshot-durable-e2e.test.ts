@@ -13,7 +13,8 @@ class Db implements BrokerAccountingSqlDatabase{
    let rows:Record<string,unknown>[]=[];let rowCount=0;
    if(sql.startsWith("SELECT last_sequence"))rows=[{...this.cursor}];
    else if(sql.startsWith("SELECT state_json"))rows=this.state===null?[]:[{state_json:this.state}];
-   else if(sql.startsWith("SELECT snapshot_id"))rows=this.audits.has(String(params[2]))?[{snapshot_id:String(params[2])}]:[];\n   else if(sql.startsWith("SELECT status,checked_at,account_sequence")){const latest=[...this.audits.values()].at(-1) as {status:string;checkedAt:number;accountSequence:number}|undefined;rows=latest?[{status:latest.status,checked_at:latest.checkedAt,account_sequence:latest.accountSequence}]:[];}
+   else if(sql.startsWith("SELECT snapshot_id"))rows=this.audits.has(String(params[2]))?[{snapshot_id:String(params[2])}]:[];
+   else if(sql.startsWith("SELECT status,checked_at,account_sequence")){const latest=[...this.audits.values()].at(-1) as {status:string;checkedAt:number;accountSequence:number}|undefined;rows=latest?[{status:latest.status,checked_at:latest.checkedAt,account_sequence:latest.accountSequence}]:[];}
    else if(sql.startsWith("INSERT INTO sentinel_broker_reconciliation")){this.audits.set(String(params[2]),{status:String(params[5]),checkedAt:Number(params[6]),accountSequence:Number(params[4]),result:JSON.parse(String(params[8]))});rowCount=1;}
    else if(sql.startsWith("UPDATE sentinel_broker_accounting_state")){this.state=JSON.parse(String(params[2]));rowCount=1;}
    else throw new Error("Unexpected SQL "+sql);
@@ -34,7 +35,9 @@ test("authenticated broker snapshot is compared to durable projection and audit 
  assert.equal(result.status,"RECONCILED");
  if(result.status==="RECONCILED"){assert.equal(result.result.persisted,true);assert.equal(result.result.permitsNewExposure,false);}
  assert.equal(db.audits.size,1);assert.equal((db.audits.get("snap-1") as {status:string}).status,"RECONCILED");
- assert.equal((db.state as AccountingState).halted,false);\n const readiness=await store.loadExecutionReadiness("broker","acct",now+100,30000);\n assert.equal(readiness.status,"RECONCILED");assert.equal(readiness.permitsNewExposure,false);
+ assert.equal((db.state as AccountingState).halted,false);
+ const readiness=await store.loadExecutionReadiness("broker","acct",now+100,30000);
+ assert.equal(readiness.status,"RECONCILED");assert.equal(readiness.permitsNewExposure,false);
 });
 test("mismatch is durably HALTED and a repeated snapshot cannot clear it",async()=>{
  const db=new Db();db.state=initial;
