@@ -6,7 +6,7 @@ export interface ProviderCandle { time:number; open:number; high:number; low:num
 export interface MarketDataProvider {
   readonly providerId:string;
   readonly independenceGroup:string;
-  quote(instrument:string,now:number):Promise<RawQuote>;
+  quote(accountId:string,instrument:string,now:number):Promise<RawQuote>;
   candles(instrument:string,granularity:OandaGranularity,count:number):Promise<ProviderCandle[]>;
 }
 function record(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==="object"&&!Array.isArray(v);}
@@ -31,16 +31,15 @@ export class OandaMarketDataProvider implements MarketDataProvider {
     this.providerId=options.providerId??"oanda";
     this.independenceGroup=options.independenceGroup??"oanda";
   }
-  async quote(instrument:string,now:number):Promise<RawQuote>{
-    const snapshot=await this.#client.readPricing("000-000-00000000-000", [instrument]).catch(async e=>{
-      // Pricing endpoint requires an account ID; use the first account visible to this token.
-      if(e instanceof OandaApiError && e.category==="NOT_FOUND") throw e;
-      throw e;
-    });
+  async quote(accountId:string,instrument:string,now:number):Promise<RawQuote>{
+    if(!/^[A-Z0-9_-]{3,128}$/.test(accountId)||!/^[A-Z0-9_]{3,32}$/.test(instrument)||!Number.isFinite(now))throw new TypeError("Invalid OANDA quote request");
+    const snapshot=await this.#client.readPricing(accountId,[instrument]);
     const p=snapshot.prices.find(x=>x.instrument===instrument);
     if(!p||p.status!=="tradeable"||!p.bids.length||!p.asks.length)throw new OandaApiError("INVALID_RESPONSE","OANDA did not return a tradeable two-sided quote");
     const bid=Math.max(...p.bids.map(x=>Number(x.price))),ask=Math.min(...p.asks.map(x=>Number(x.price)));
-    return {providerId:this.providerId,providerGroup:this.independenceGroup,symbol:instrument,bid,ask,eventAt:Date.parse(p.time),receivedAt:now};
+    const eventAt=Date.parse(p.time);
+    if(!Number.isFinite(eventAt)||!Number.isFinite(bid)||!Number.isFinite(ask)||bid<=0||ask<bid)throw new OandaApiError("INVALID_RESPONSE","OANDA quote failed timestamp or bid/ask validation");
+    return {providerId:this.providerId,providerGroup:this.independenceGroup,symbol:instrument,bid,ask,eventAt,receivedAt:now};
   }
   async candles(instrument:string,granularity:OandaGranularity,count:number):Promise<ProviderCandle[]>{
     if(!/^[A-Z0-9_]{3,32}$/.test(instrument)||!["M1","M2","M4","M5","M10","M15","M30","H1","H2","H3","H4","H6","H8","H12","D","W"].includes(granularity)||!Number.isInteger(count)||count<30||count>5000)throw new TypeError("Invalid OANDA candle request");
