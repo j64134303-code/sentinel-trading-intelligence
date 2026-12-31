@@ -8,7 +8,7 @@ const snapshot = (bids: unknown = [["100", "2"], ["99", "3"]], asks: unknown = [
   JSON.stringify({ type: "snapshot", product_id: "BTC-USD", bids, asks });
 const heartbeat = (sequence: number, time = "2026-12-31T10:00:00.000Z") =>
   JSON.stringify({ type: "heartbeat", product_id: "BTC-USD", sequence, last_trade_id: 1, time });
-const update = (changes: unknown, time = "2026-12-31T10:00:01.000Z") =>
+const update = (changes: unknown, time = "2026-12-31T10:00:00.150Z") =>
   JSON.stringify({ type: "l2update", product_id: "BTC-USD", time, changes });
 
 test("subscription requests public L2 and heartbeat channels", () => {
@@ -25,6 +25,14 @@ test("requires snapshot before updates and reconstructs absolute level sizes", (
   assert.equal(result.book?.asks.some(x => x.price === 102), false);
   assert.equal(result.book?.isPublicUnauthenticated, true);
   assert.equal(result.book?.canSubmitLiveOrder, false);
+});
+
+test("snapshot receive time is not confused with exchange event time", () => {
+  const b = book();
+  assert.equal(b.apply(snapshot(), T0 + 500).status, "APPLIED");
+  const result = b.apply(update([["buy", "100", "6"]], "2026-12-31T10:00:00.200Z"), T0 + 600);
+  assert.equal(result.status, "APPLIED");
+  assert.equal(result.book?.bids[0].quantity, 6);
 });
 
 test("heartbeat sequence gap halts and clears book", () => {
