@@ -43,9 +43,9 @@ function validEvent(e: BrokerEvent): string[] {
   const orderTypes:BrokerEventType[]=["ORDER_ACKNOWLEDGED","PARTIAL_FILL","FILL","CANCELLED","REJECTED"];
   if (orderTypes.includes(e.type) && (!e.clientOrderId?.trim() || !e.brokerOrderId?.trim() || !e.instrument?.trim())) r.push("Order event is missing order identity");
   if ((e.type==="PARTIAL_FILL" || e.type==="FILL") && (!Number.isFinite(e.quantity) || (e.quantity??0)<=0 || !Number.isFinite(e.price) || (e.price??0)<=0)) r.push("Fill quantity or price is invalid");
-  if (e.type==="PARTIAL_FILL" && (!e.currency?.trim())) r.push("Partial fill currency is missing");
-  if (e.type==="FILL" && (!e.currency?.trim())) r.push("Fill currency is missing");
-  if (e.type==="FEE_CHARGED" && (!e.clientOrderId?.trim() || !Number.isSafeInteger(e.feeMinor) || (e.feeMinor??0)<0 || !e.currency?.trim())) r.push("Fee event is incomplete or invalid");
+  if (e.type==="PARTIAL_FILL" && (!/^[A-Z]{3}$/.test(e.currency??""))) r.push("Partial fill currency is missing");
+  if (e.type==="FILL" && (!/^[A-Z]{3}$/.test(e.currency??""))) r.push("Fill currency is missing");
+  if (e.type==="FEE_CHARGED" && (!e.clientOrderId?.trim() || !Number.isSafeInteger(e.feeMinor) || (e.feeMinor??0)<0 || !/^[A-Z]{3}$/.test(e.currency??""))) r.push("Fee event is incomplete or invalid");
   if ((e.type==="POSITION_ADJUSTED" || e.type==="CASH_ADJUSTED") && (!e.adjustmentReference?.trim() || !/^[A-Z]{3}$/.test(e.currency??""))) r.push("Account adjustment requires a reference and currency");
   if (e.type==="POSITION_ADJUSTED" && (!e.instrument?.trim() || !Number.isFinite(e.quantity) || e.quantity===0)) r.push("Position adjustment is invalid");
   if(e.type==="SPECIALIST_SETTLEMENT"){
