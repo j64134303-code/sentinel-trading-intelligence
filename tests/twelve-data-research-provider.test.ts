@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {TwelveDataResearchProvider,TwelveDataApiError} from "../src/market/twelve-data-research-provider.ts";
 
 const apiKey="test-api-key-for-sentinel";
-const now=Date.parse("2026-12-31T12:00:00Z");
-const bars=Array.from({length:35},(_,i)=>({datetime:new Date(now-(35-i)*60_000).toISOString().replace("T"," ").slice(0,19),open:"1.1000",high:"1.1010",low:"1.0990",close:"1.1005"}));
+const now=Date.parse("2026-12-31T12:00:30Z");
+const bars=Array.from({length:35},(_,i)=>({datetime:new Date(now-(35-i)*60_000+30_000).toISOString().replace("T"," ").slice(0,19),open:"1.1000",high:"1.1010",low:"1.0990",close:"1.1005"}));
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json"}});
 test("Twelve Data returns midpoint-only observations without inventing bid/ask",async()=>{
  let requested="",headers:HeadersInit|undefined;
