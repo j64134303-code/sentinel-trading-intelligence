@@ -72,6 +72,7 @@ export function explainCrossMarketTransmission(e:CrossMarketTransmissionEvidence
    if(drift>p.maximumBetaDriftPct)return fail(e,"A factor sensitivity changed beyond the validated stability threshold");
    contributions.push({factor:x.factor,shockZScore:f.valueZScore,betaBpsPerSigma:x.betaBpsPerSigma,impactBps:f.valueZScore*x.betaBpsPerSigma,sourceGroups:f.sourceGroups.length});
   }
+  if(used.size!==factors.size)return fail(e,"A market is missing one or more declared factor exposures");
   const estimate=contributions.reduce((s,x)=>s+x.impactBps,0),residual=m.observedReturnBps-estimate;
   const directionalAgreement=Math.abs(estimate)<1e-9?Math.abs(m.observedReturnBps)<1e-9:Math.sign(estimate)===Math.sign(m.observedReturnBps);
   const findings:string[]=[];
