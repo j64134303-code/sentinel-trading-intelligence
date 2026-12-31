@@ -51,3 +51,41 @@ Broker snapshot reconciliation can compare these specialist records, including c
 - Verified venue margin requirements use a separate builder and produce a margin-only event, never a cash movement.
 
 These builders require an already authenticated broker/provider context. They do not authenticate a provider, submit orders, create a broker connection, or claim that a calculated cashflow has settled. The durable event store remains the final ordered, idempotent, transaction-backed write boundary.
+
+## Production ingress and PostgreSQL runtime boundary
+
+The production ingress path is now explicitly composed:
+
+1. `authenticateBrokerWebhook` verifies HMAC-SHA256 over the exact raw request body and signed timestamp. The configured credential binds one broker ID and one account ID; payload identity cannot select another account.
+2. The verifier rejects disabled credentials, unknown key IDs, weak/missing secrets, stale timestamps, oversized bodies, malformed signatures, invalid JSON and account-identity mismatches. It replaces untrusted authentication flags, provenance and receipt time with verifier-controlled values.
+3. `ingestAuthenticatedBrokerWebhook` passes only verified events to the accounting writer. Invalid signatures never reach the database. A transaction failure is returned as persistence unavailable, not as a successful accounting update.
+4. `PostgresBrokerAccountingStore` keeps raw event insertion, cursor advancement and accounting projection update in one transaction.
+5. `NodePostgresAccountingDatabase` is the concrete transaction wrapper for a node-postgres `Pool`; it uses one checked-out client for BEGIN/COMMIT and rolls back on callback or commit failure.
+6. `provisionBrokerAccountingAccount` safely creates a pristine zero-sequence cursor and projection under one transaction. It refuses to reset an existing cursor or repair a partially advanced account by guess.
+
+### Signed webhook contract
+
+The HTTP adapter must preserve the exact raw request bytes and pass these headers to the verifier:
+
+- `x-sentinel-key-id`: configured credential key identifier.
+- `x-sentinel-timestamp`: Unix timestamp in milliseconds (13 decimal digits).
+- `x-sentinel-signature`: `sha256=` followed by the 64-character hexadecimal HMAC-SHA256.
+
+The signed message is `timestamp + "." + rawBody`. Credentials support overlapping key IDs for controlled rotation. Secrets must be at least 32 UTF-8 bytes and injected at runtime from a secret manager or protected environment binding. Never commit secrets, log raw signatures or bodies, or accept a broker/account identity supplied by an untrusted client as the routing authority. The configured credential's broker/account identity is authoritative.
+
+The event stream also requires safe integer millisecond event timestamps. Its ordered per-account sequence and event-ID fingerprint checks are the durable replay controls; a timestamp window alone is not treated as replay protection.
+
+### Deployment and activation checklist
+
+This repository now contains the integration code and migration definitions, but it has not been deployed or connected to a live broker or database. Before activating an account:
+
+1. Provision a TLS-verified PostgreSQL instance and a dedicated database. Use a migration owner, a separate one-time provisioning role, and a restricted runtime role. Do not use a superuser as the application connection.
+2. Apply migrations in order: `001_sentinel_risk_control.sql`, `002_sentinel_broker_events.sql`, `003_sentinel_broker_accounting.sql`, then `004_sentinel_broker_integrity.sql`. Validate migration results and backup/restore before any live account.
+3. Grant the runtime role only the SELECT/INSERT/UPDATE privileges needed for the cursor and projection; grant SELECT/INSERT only on raw events. Migration 004 also installs a trigger rejecting raw-event UPDATE/DELETE. Keep schema ownership and migration credentials separate.
+4. Provision each broker/account exactly once with `provisionBrokerAccountingAccount`, using a reviewed zero-sequence initial state. Do not run provisioning against an account with existing broker history.
+5. Inject the broker's webhook secret through a secret manager. Bind each credential to one broker/account pair; use overlapping key IDs for rotation and revoke compromised keys immediately.
+6. Implement the HTTP framework adapter to pass the exact raw body and three signed headers to `ingestAuthenticatedBrokerWebhook`. Apply request-size limits, HTTPS, network controls, rate limits and alerting. Do not acknowledge success until the database transaction commits.
+7. Start in broker sandbox/demo mode. Reconcile opening cash, positions, open orders and sequence/cursor state against an authenticated broker snapshot before allowing any strategy evaluation. Any mismatch remains HALTED.
+8. Keep order submission disabled. A successful ingestion or reconciliation is not permission to trade; live execution requires a separate explicit approval, provider authorisation, risk review and operational sign-off.
+
+No broker vendor has been selected or authenticated in this repository, no PostgreSQL host or credentials have been supplied, and no cloud runtime has been deployed. Consequently, this is a tested integration boundary and deployment runbook—not a claim of live production connectivity.
