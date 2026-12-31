@@ -32,6 +32,12 @@ See [market driver intelligence](docs/market-driver-intelligence.md) for the ass
 
 The long-term product requirement is to build Sentinel as its own trading platform and venue—not a wrapper whose execution depends on another broker or trading platform. Sentinel is to own its product rules, accounts, order protocol, matching engine, execution controls, risk guardian, ledger, user experience and operations. Read-only public/official/licensed data sources may inform Sentinel, but they do not control order execution. An internal match is not an external market trade: real liquidity, eligible participants, lawful settlement and jurisdiction-specific authorisation are separate prerequisites. Until those are satisfied, matching remains explicitly simulated and live order submission stays disabled. The zero-budget strategy prioritises open-source software and free public data without pretending that legal, security, settlement or operational requirements can all be free. See [Sentinel-owned live trading platform](docs/sentinel-owned-live-trading-platform.md).
 
+## Durable paper account ledger
+
+Paper executions can now be applied to an isolated account ledger with quote-currency cash, net positions, average entry, realised P&L events, fees, and initial margin. The PostgreSQL store uses row locking, compare-and-swap sequence checks, idempotent order keys, and append-only account events. Apply migration `007_sentinel_paper_account_ledger.sql` before using the store.
+
+This ledger deliberately does not pretend to calculate full account-currency equity: multi-currency FX conversion and mark-to-market/unrealised P&L must be supplied by independently verified valuation marks. It is paper-only and has no broker order capability. See [paper account ledger](src/execution/paper-account-ledger.ts) and [PostgreSQL account store](src/execution/postgres-paper-account-store.ts).
+
 ## Personal paper-trading lifecycle
 
 The owner's automatic and approval-required modes now feed a shared paper-trading lifecycle. It rechecks authority, exact approval binding, proposal/order identity, authenticated independent quotes, signed depth reconciliation, look-ahead controls and durable journal acknowledgement before reporting a paper result. This remains paper-only: there is no live broker order path. See [personal paper-trading lifecycle](docs/personal-paper-trading-lifecycle.md).
