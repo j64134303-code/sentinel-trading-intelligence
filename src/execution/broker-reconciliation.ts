@@ -40,7 +40,7 @@ function samePosition(a: BrokerPosition, b: BrokerPosition): boolean {
     a.averagePrice === b.averagePrice && a.currency === b.currency;
 }
 function stable(value:unknown):string {if(value===null||typeof value!=="object")return JSON.stringify(value);if(Array.isArray(value))return "["+value.map(stable).join(",")+"]";const o=value as Record<string,unknown>;return "{"+Object.keys(o).sort().map(k=>JSON.stringify(k)+":"+stable(o[k])).join(",")+"}";}
-function sameSpecialistPosition(a:BrokerSpecialistPosition,b:BrokerSpecialistPosition):boolean{return stable(a)===stable(b);}
+function sameSpecialistPosition(a:BrokerSpecialistPosition,b:BrokerSpecialistPosition):boolean{return a.kind===b.kind&&a.instrument===b.instrument&&a.quantity===b.quantity&&a.quoteCurrency===b.quoteCurrency&&a.averagePrice===b.averagePrice&&a.venue===b.venue&&a.observedAt===b.observedAt&&stable(a.contract)===stable(b.contract);}
 function sameOrder(a: BrokerOrder, b: BrokerOrder): boolean {
   return a.clientOrderId === b.clientOrderId && a.brokerOrderId === b.brokerOrderId &&
     a.instrument === b.instrument && a.status === b.status &&
