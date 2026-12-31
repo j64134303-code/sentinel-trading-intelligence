@@ -28,7 +28,7 @@ function decodeState(value:unknown):AccountingState {
   const s=parsed as AccountingState;
   if(typeof s.brokerId!=="string"||typeof s.accountId!=="string"||!Number.isSafeInteger(s.lastSequence)||
      !s.orders||!Array.isArray(s.fills)||!Array.isArray(s.positions)||!Array.isArray(s.cash)||
-     !Array.isArray(s.fees)||!Array.isArray(s.realisedPnl)||!s.appliedEventIds||typeof s.halted!=="boolean"||
+     !Array.isArray(s.fees)||!Array.isArray(s.realisedPnl)||(s.specialistSettlements!==undefined&&!Array.isArray(s.specialistSettlements))||(s.marginRequirements!==undefined&&!Array.isArray(s.marginRequirements))||(s.specialistPositions!==undefined&&!Array.isArray(s.specialistPositions))||!s.appliedEventIds||typeof s.halted!=="boolean"||
      !Array.isArray(s.haltReasons))throw new Error("Persisted broker accounting state is malformed; halt account");
   return s;
 }
