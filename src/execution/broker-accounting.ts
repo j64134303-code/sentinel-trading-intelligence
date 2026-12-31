@@ -151,26 +151,26 @@ export function applyAcceptedBrokerEvent(state:AccountingState,event:BrokerEvent
       cash=setCash(cash,event.currency!,event.feeMinor!);
     } else if(event.type==="SPECIALIST_SETTLEMENT"){
       const legs=event.cashFlows??[];
-      if(!event.settlementKind||legs.length===0||legs.some(x=>! /^[A-Z]{3}$/.test(x.currency)||!Number.isSafeInteger(x.amountMinor)))return halt(state,["Specialist settlement legs are invalid"]);
+      if(!["FOREX_TRADE","SPOT_TRADE","CFD_CASH","FUTURES_VARIATION","PERPETUAL_FUNDING","OPTION_EXPIRY_CASH","OPTION_PHYSICAL_DELIVERY","BOND_COUPON","BOND_MATURITY","BORROW","FINANCING","TAX","CORPORATE_ACTION"].includes(event.settlementKind??"")||legs.length===0||legs.some(x=>! /^[A-Z]{3}$/.test(x.currency)||!Number.isSafeInteger(x.amountMinor)))return halt(state,["Specialist settlement legs are invalid"]);
       if(event.assetDelta&&(!event.assetDelta.instrument?.trim()||!validNumber(event.assetDelta.quantity)||event.assetDelta.quantity===0))return halt(state,["Specialist settlement asset delivery is invalid"]);
       if(event.settlementKind==="OPTION_PHYSICAL_DELIVERY"&&!event.assetDelta)return halt(state,["Physical option delivery lacks explicit asset delivery evidence"]);
       for(const leg of legs)cash=setCash(cash,leg.currency,leg.amountMinor);
       specialistSettlements.push({eventId:event.eventId,kind:event.settlementKind,cashFlows:legs.map(x=>({...x})),...(event.assetDelta?{assetDelta:{...event.assetDelta}}:{}),occurredAt:event.occurredAt});
     } else if(event.type==="SPECIALIST_POSITION_RECONCILED"){
       const p=event.specialistPosition;
-      if(!p||!p.instrument?.trim()||!p.venue?.trim()||!validNumber(p.quantity)||p.quantity===0||!validNumber(p.averagePrice)||p.averagePrice<=0||!/^[A-Z]{3}$/.test(p.quoteCurrency)||!Number.isFinite(p.observedAt)||p.observedAt>event.occurredAt)return halt(state,["Specialist position evidence is invalid"]);
+      if(!p||!["FOREX","SPOT","CFD","FUTURE","PERPETUAL","OPTION","BOND"].includes(p.kind)||!p.instrument?.trim()||!p.venue?.trim()||!validNumber(p.quantity)||p.quantity===0||!validNumber(p.averagePrice)||p.averagePrice<=0||!/^[A-Z]{3}$/.test(p.quoteCurrency)||!Number.isFinite(p.observedAt)||p.observedAt>event.occurredAt)return halt(state,["Specialist position evidence is invalid"]);
       if(p.kind==="FOREX"&&(!/^[A-Z]{3}$/.test(p.baseCurrency)||p.baseCurrency===p.quoteCurrency||!validNumber(p.unitsPerLot)||p.unitsPerLot<=0))return halt(state,["Forex position contract specification is invalid"]);
       if(p.kind==="SPOT"&&(!validNumber(p.unitsPerContract)||p.unitsPerContract<=0))return halt(state,["Spot position contract specification is invalid"]);
       if(p.kind==="CFD"&&(!validNumber(p.unitsPerContract)||p.unitsPerContract<=0||!validNumber(p.contractMultiplier)||p.contractMultiplier<=0))return halt(state,["CFD position contract specification is invalid"]);
       if(p.kind==="FUTURE"&&(!validNumber(p.contractMultiplier)||p.contractMultiplier<=0||!Number.isFinite(p.expiryAt)||p.expiryAt<=event.occurredAt))return halt(state,["Future position contract specification is invalid"]);
       if(p.kind==="PERPETUAL"&&(!validNumber(p.contractMultiplier)||p.contractMultiplier<=0||!Number.isSafeInteger(p.fundingIntervalMs)||p.fundingIntervalMs<=0))return halt(state,["Perpetual position contract specification is invalid"]);
-      if(p.kind==="OPTION"&&(!validNumber(p.contractMultiplier)||p.contractMultiplier<=0||!validNumber(p.strike)||p.strike<=0||!Number.isFinite(p.expiryAt)||p.expiryAt<=event.occurredAt))return halt(state,["Option position contract specification is invalid"]);
-      if(p.kind==="BOND"&&(!validNumber(p.faceValuePerUnit)||p.faceValuePerUnit<=0||!validNumber(p.annualCouponRate)||p.annualCouponRate<0||!Number.isFinite(p.maturityAt)||p.maturityAt<=event.occurredAt))return halt(state,["Bond position contract specification is invalid"]);
+      if(p.kind==="OPTION"&&(!["CALL","PUT"].includes(p.right)||!["EUROPEAN","AMERICAN"].includes(p.exercise)||!["CASH","PHYSICAL"].includes(p.settlement)||!validNumber(p.contractMultiplier)||p.contractMultiplier<=0||!validNumber(p.strike)||p.strike<=0||!Number.isFinite(p.expiryAt)||p.expiryAt<=event.occurredAt))return halt(state,["Option position contract specification is invalid"]);
+      if(p.kind==="BOND"&&(!["ACT/360","ACT/365","30E/360"].includes(p.dayCount)||!validNumber(p.faceValuePerUnit)||p.faceValuePerUnit<=0||!validNumber(p.annualCouponRate)||p.annualCouponRate<0||!Number.isFinite(p.maturityAt)||p.maturityAt<=event.occurredAt))return halt(state,["Bond position contract specification is invalid"]);
       const {kind,instrument,quantity,quoteCurrency,averagePrice,venue,observedAt,...contract}=p;
       specialistPositions=specialistPositions.filter(x=>!(x.instrument===instrument&&x.venue===venue));
       specialistPositions.push({kind,instrument,quantity,quoteCurrency,averagePrice,venue,observedAt,contract,sourceEventId:event.eventId});
     } else if(event.type==="MARGIN_REQUIREMENT_UPDATED"){
-      if(!event.instrument?.trim()||!event.venue?.trim()||!event.currency?.trim()||!Number.isSafeInteger(event.initialMarginMinor)||!Number.isSafeInteger(event.maintenanceMarginMinor)||event.initialMarginMinor!<event.maintenanceMarginMinor!||event.maintenanceMarginMinor!<0||!Number.isFinite(event.observedAt)||event.observedAt!>event.occurredAt)return halt(state,["Margin requirement update is invalid"]);
+      if(!event.instrument?.trim()||!event.venue?.trim()||!/^[A-Z]{3}$/.test(event.currency??"")||!Number.isSafeInteger(event.initialMarginMinor)||!Number.isSafeInteger(event.maintenanceMarginMinor)||event.initialMarginMinor!<event.maintenanceMarginMinor!||event.maintenanceMarginMinor!<0||!Number.isFinite(event.observedAt)||event.observedAt!>event.occurredAt)return halt(state,["Margin requirement update is invalid"]);
       marginRequirements=marginRequirements.filter(x=>!(x.instrument===event.instrument&&x.venue===event.venue));
       marginRequirements.push({instrument:event.instrument,venue:event.venue,currency:event.currency,initialMarginMinor:event.initialMarginMinor!,maintenanceMarginMinor:event.maintenanceMarginMinor!,observedAt:event.observedAt!,sourceEventId:event.eventId});
     } else if (event.type==="POSITION_ADJUSTED") {
