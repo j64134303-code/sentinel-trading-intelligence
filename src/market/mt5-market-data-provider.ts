@@ -28,9 +28,10 @@ export class Mt5MarketDataProvider implements MarketDataProvider {
       bid: tick.bid, ask: tick.ask, eventAt: tick.time * 1000, receivedAt: now };
   }
   async candles(instrument: string, granularity: OandaGranularity, count: number): Promise<ProviderCandle[]> {
+    if (!Number.isInteger(count) || count < 30 || count > 2000) throw new TypeError("MT5 supports between 30 and 2000 candles per request");
     await this.#assertDemoAccount();
     const timeframe = (granularity === "D" ? "D1" : granularity === "W" ? "W1" : granularity) as Mt5Timeframe;
-    const rows = await this.#client.candles(instrument, timeframe, Math.min(count, 2000));
+    const rows = await this.#client.candles(instrument, timeframe, count);
     return rows.map(c => ({ time: c.time * 1000, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume, complete: true }));
   }
 }
