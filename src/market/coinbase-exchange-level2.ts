@@ -136,7 +136,7 @@ export class CoinbaseExchangeLevel2Book {
       if (!bids || !asks || !validBook(bids, asks)) return this.haltResult("Invalid, empty or crossed Coinbase L2 snapshot");
       this.bids = bids;
       this.asks = asks;
-      this.lastEventAt = receivedAt;
+      this.lastEventAt = 0; // L2 snapshot has no exchange event timestamp.
       this.lastReceivedAt = receivedAt;
       this.state = "READY";
       this.haltReason = null;
@@ -146,7 +146,7 @@ export class CoinbaseExchangeLevel2Book {
     if (message.type === "l2update") {
       if (this.state !== "READY") return this.haltResult("L2 update arrived without a trusted snapshot");
       const eventAt = timestamp(message.time);
-      if (eventAt === null || eventAt > receivedAt + 1_000 || eventAt < this.lastEventAt) {
+      if (eventAt === null || eventAt > receivedAt + 1_000 || (this.lastEventAt > 0 && eventAt < this.lastEventAt)) {
         return this.haltResult("L2 update timestamp is invalid or moved backwards");
       }
       if (!Array.isArray(message.changes) || message.changes.length === 0 || message.changes.length > 10_000) {
@@ -192,7 +192,7 @@ export class CoinbaseExchangeLevel2Book {
   private snapshot(): CoinbasePublicBook {
     return {
       source: "COINBASE_EXCHANGE_PUBLIC_TLS", productId: this.productId,
-      eventAt: this.lastEventAt, receivedAt: this.lastReceivedAt,
+      eventAt: this.lastEventAt || this.lastReceivedAt, receivedAt: this.lastReceivedAt,
       heartbeatSequence: this.heartbeatSequence,
       bids: sortedLevels(this.bids, true, this.maximumLevels),
       asks: sortedLevels(this.asks, false, this.maximumLevels),
