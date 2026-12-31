@@ -3,11 +3,13 @@ import type { PaperExecutionResult, PaperIOCOrder } from "./paper-execution.ts";
 export interface PaperCashBalance { currency:string; amountMinor:number; }
 export interface PaperPosition {
  symbol:string; quoteCurrency:string; signedUnits:number; averageEntryPrice:number;
- realisedPnlMinor:number; marginUsedMinor:number;
+ marginUsedMinor:number;
 }
 export interface PaperAccountState {
  accountId:string; accountCurrency:string; sequence:number;
  cash:readonly PaperCashBalance[]; positions:readonly PaperPosition[];
+ realisedPnlEvents:readonly {orderId:string;symbol:string;currency:string;amountMinor:number}[];
+ feeEvents:readonly {orderId:string;symbol:string;currency:string;amountMinor:number}[];
  appliedOrders:Readonly<Record<string,string>>; halted:boolean; haltReasons:readonly string[];
 }
 export interface PaperInstrumentSpec {
@@ -46,16 +48,14 @@ function halt(state:PaperAccountState,reasons:string[]):PaperAccountDecision {
  return {accepted:false,duplicate:false,state:{...state,halted:true,haltReasons:[...new Set([...state.haltReasons,...reasons])]},
   realisedPnlMinor:0,feesMinor:0,marginUsedMinor:0,availableMarginMinor:0,reasons};
 }
-function marginFor(positions:readonly PaperPosition[]):number {
- const byCurrency=new Map<string,number>();
- for(const p of positions)byCurrency.set(p.quoteCurrency,(byCurrency.get(p.quoteCurrency)??0)+p.marginUsedMinor);
- return [...byCurrency.values()].reduce((a,b)=>a+b,0);
+function marginFor(positions:readonly PaperPosition[],currency:string):number {
+ return positions.filter(p=>p.quoteCurrency===currency).reduce((n,p)=>n+p.marginUsedMinor,0);
 }
 export function createPaperAccountState(accountId:string,accountCurrency:string,openingCash:readonly PaperCashBalance[]):PaperAccountState {
  if(!accountId.trim()||! /^[A-Z]{3}$/.test(accountCurrency)||!Array.isArray(openingCash)||openingCash.length===0||
   openingCash.some(x=>!x||! /^[A-Z]{3}$/.test(x.currency)||!Number.isSafeInteger(x.amountMinor)||x.amountMinor<0)||
   new Set(openingCash.map(x=>x.currency)).size!==openingCash.length)throw new Error("Invalid paper account opening balances");
- return {accountId,accountCurrency,sequence:0,cash:openingCash.map(x=>({...x})),positions:[],appliedOrders:{},halted:false,haltReasons:[]};
+ return {accountId,accountCurrency,sequence:0,cash:openingCash.map(x=>({...x})),positions:[],realisedPnlEvents:[],feeEvents:[],appliedOrders:{},halted:false,haltReasons:[]};
 }
 
 /**
@@ -84,7 +84,7 @@ export function applyPaperExecutionToAccount(
  const fingerprint=stable({order,result,instrument});
  const prior=state.appliedOrders[order.orderId];
  if(prior!==undefined){
-  if(prior===fingerprint)return {accepted:true,duplicate:true,state,realisedPnlMinor:0,feesMinor:0,marginUsedMinor:marginFor(state.positions),availableMarginMinor:0,reasons:[]};
+  if(prior===fingerprint)return {accepted:true,duplicate:true,state,realisedPnlMinor:0,feesMinor:0,marginUsedMinor:marginFor(state.positions,instrument.quoteCurrency),availableMarginMinor:cashAmount(state.cash,instrument.quoteCurrency)-marginFor(state.positions,instrument.quoteCurrency),reasons:[]};
   return rejected(["Conflicting paper execution replay for an existing order ID"]);
  }
  const fillQty=result.fills.reduce((n,f)=>n+f.quantity,0);
@@ -120,7 +120,7 @@ export function applyPaperExecutionToAccount(
    realised+=realisedThis;
    const margin=minor(Math.abs(newUnits)*average*instrument.initialMarginRate,instrument.quoteCurrency,policy);
    const next:PaperPosition={symbol:instrument.symbol,quoteCurrency:instrument.quoteCurrency,signedUnits:newUnits,averageEntryPrice:average,
-    realisedPnlMinor:(old?.realisedPnlMinor??0)+minor(realisedThis,instrument.quoteCurrency,policy),marginUsedMinor:margin};
+    marginUsedMinor:margin};
    if(Math.abs(newUnits)<1e-10){if(index>=0)positions.splice(index,1);}
    else if(index>=0)positions[index]=next;else positions.push(next);
   }
@@ -130,9 +130,11 @@ export function applyPaperExecutionToAccount(
   const used=positions.filter(p=>p.quoteCurrency===instrument.quoteCurrency).reduce((n,p)=>n+p.marginUsedMinor,0);
   const available=cashAmount(cash,instrument.quoteCurrency)-used;
   if(available<0)return rejected(["Paper account would breach initial margin; execution not applied"]);
-  const nextState:PaperAccountState={...state,sequence:state.sequence+1,cash,positions,
+  const realisedEvents=realisedMinor!==0?[...state.realisedPnlEvents,{orderId:order.orderId,symbol:instrument.symbol,currency:instrument.quoteCurrency,amountMinor:realisedMinor}]:[...state.realisedPnlEvents];
+  const feeEvents=feesMinor!==0?[...state.feeEvents,{orderId:order.orderId,symbol:instrument.symbol,currency:instrument.quoteCurrency,amountMinor:feesMinor}]:[...state.feeEvents];
+  const nextState:PaperAccountState={...state,sequence:state.sequence+1,cash,positions,realisedPnlEvents:realisedEvents,feeEvents,
    appliedOrders:{...state.appliedOrders,[order.orderId]:fingerprint}};
   return {accepted:true,duplicate:false,state:nextState,realisedPnlMinor:realisedMinor,feesMinor,
-   marginUsedMinor:marginFor(positions),availableMarginMinor:available,reasons:[]};
+   marginUsedMinor:marginFor(positions,instrument.quoteCurrency),availableMarginMinor:available,reasons:[]};
  }catch(error){return rejected([error instanceof Error?error.message:"Paper account calculation failed"]);}
 }
