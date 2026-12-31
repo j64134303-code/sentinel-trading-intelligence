@@ -78,7 +78,7 @@ export class Mt5ReadOnlyClient {
     const result: Mt5Candle[] = v.candles.map((item): Mt5Candle => {
       if (!record(item)) throw new Mt5BridgeError("INVALID_RESPONSE", "MT5 candle record is malformed");
       const time = item.time, open = item.open, high = item.high, low = item.low, close = item.close, volume = item.volume;
-      if (!Number.isSafeInteger(time) || !finite(open) || !finite(high) || !finite(low) || !finite(close) || !finite(volume) ||
+      if (typeof time !== "number" || !Number.isSafeInteger(time) || !finite(open) || !finite(high) || !finite(low) || !finite(close) || !finite(volume) ||
         time <= 0 || open <= 0 || high <= 0 || low <= 0 || close <= 0 || volume < 0 ||
         high < Math.max(open,close,low) || low > Math.min(open,close,high)) {
         throw new Mt5BridgeError("INVALID_RESPONSE", "MT5 candle failed timestamp, volume or OHLC validation");
