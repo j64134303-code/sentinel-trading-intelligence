@@ -32,6 +32,10 @@ See [market driver intelligence](docs/market-driver-intelligence.md) for the ass
 
 The provider-neutral, versioned broker adapter contract is documented in [docs/broker-adapter-contract.md](docs/broker-adapter-contract.md). Adapters declare their actual transports, authentication methods, sequence semantics and capabilities. They expose read-only account/event/health methods and cannot submit orders. This is an integration contract only; no broker is connected.
 
+## Coinbase public Level 2 market-data adapter
+
+A fail-closed Coinbase Exchange L2 parser reconstructs snapshot plus absolute-size updates, monitors heartbeat sequence continuity, and invalidates the book on gaps, malformed data, stale state, or disconnect. Public TLS data is explicitly unauthenticated per message and is not allowed through the signed-feed intake. This is a tested protocol adapter only: no running socket, live data connection, persistent feed cursor, or paper-trading integration is deployed. See [Coinbase public Level 2 adapter](docs/coinbase-public-level2-adapter.md).
+
 ## Durable paper execution journal
 
 The Postgres paper journal stores simulation results append-only, enforces unique order IDs across restarts, treats exact replays idempotently, and rejects conflicting replays. It is separate from broker accounting and cannot submit live orders. The SQL migration and adapter must still be deployed against a real transaction-capable database before durable operation is available. See [durable paper execution journal](docs/durable-paper-execution-journal.md).
