@@ -258,3 +258,8 @@ Point-in-time replay of what a specific instrument showed before, during and aft
 ### Cross-market event transmission
 
 Sentinel can compare the same event across multiple instruments using each market's own calibrated factor exposures, report estimated contributions and unexplained residuals, and flag divergent reactions rather than forcing a single narrative. See [cross-market transmission](docs/cross-market-transmission.md). This is evidence-led attribution, not causal proof or a next-move prediction.
+
+
+### Point-in-time forecast outcome evaluation
+
+A forecast outcome evaluator now scores three-way UP/DOWN/FLAT probabilities only after the complete future horizon is observable. It rejects look-ahead chronology, mismatched identities, incomplete windows, malformed probabilities, missing evidence-vintage IDs and invalid costs. It reports Brier score, log loss, base-rate comparison, abstention, directional accuracy and cost-adjusted hypothetical directional return. Cohorts remain separated by specialist system, asset class, instrument, exact horizon, model and calibration version; insufficient samples are explicitly labelled. This is evaluation infrastructure only, not a trained or live forecast, durable append-only storage, or order authorisation. See [forecast outcome evaluation](docs/forecast-outcome-evaluation.md).
