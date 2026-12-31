@@ -32,6 +32,10 @@ See [market driver intelligence](docs/market-driver-intelligence.md) for the ass
 
 The long-term product requirement is to build Sentinel as its own trading platform and venue—not a wrapper whose execution depends on another broker or trading platform. Sentinel is to own its product rules, accounts, order protocol, matching engine, execution controls, risk guardian, ledger, user experience and operations. Read-only public/official/licensed data sources may inform Sentinel, but they do not control order execution. An internal match is not an external market trade: real liquidity, eligible participants, lawful settlement and jurisdiction-specific authorisation are separate prerequisites. Until those are satisfied, matching remains explicitly simulated and live order submission stays disabled. The zero-budget strategy prioritises open-source software and free public data without pretending that legal, security, settlement or operational requirements can all be free. See [Sentinel-owned live trading platform](docs/sentinel-owned-live-trading-platform.md).
 
+## Real PostgreSQL integration
+
+The provider-neutral Node PostgreSQL adapter and opt-in real-database integration test are available. See [PostgreSQL provider setup](docs/postgres-provider-setup.md) for a free Neon option, migration instructions, and safe GitHub Actions secret configuration. The integration test requires a dedicated disposable database and remains skipped until its secret is configured.
+
 ## Durable paper account ledger
 
 Paper executions can now be applied to an isolated account ledger with quote-currency cash, net positions, average entry, realised P&L events, fees, and initial margin. The PostgreSQL store uses row locking, compare-and-swap sequence checks, idempotent order keys, and append-only account events. Apply migration `007_sentinel_paper_account_ledger.sql` before using the store.
