@@ -6,7 +6,8 @@ type PgPool = Pick<Pool, "connect">;
 
 /** PostgreSQL adapter with one dedicated connection and explicit transaction boundaries. */
 export class NodePostgresPaperDatabase implements PaperJournalSqlDatabase {
-  constructor(private readonly pool: PgPool) {}
+  private readonly pool: PgPool;
+  constructor(pool: PgPool) { this.pool = pool; }
 
   async transaction<T>(work: (tx: PaperJournalSqlTransaction) => Promise<T>): Promise<T> {
     const client: PgClient = await this.pool.connect();
