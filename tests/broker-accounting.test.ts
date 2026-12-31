@@ -63,3 +63,28 @@ test("position reduction realises linear same-currency PnL",()=>{
  assert.equal(second.accepted,true);assert.equal(second.state.positions[0]?.quantity,0.5);
  assert.ok(Math.abs((second.state.realisedPnl[0]?.amount??0)-0.05)<1e-10);
 });
+
+test("specialist settlement books multi-currency cash legs once",()=>{
+ const e=event({type:"SPECIALIST_SETTLEMENT",cashFlows:[{currency:"EUR",amountMinor:100000},{currency:"USD",amountMinor:-110000}],settlementKind:"FOREX_TRADE",clientOrderId:undefined,brokerOrderId:undefined,instrument:undefined,quantity:undefined,price:undefined,currency:undefined});
+ const first=applyAcceptedBrokerEvent(initial,e);
+ assert.equal(first.accepted,true);
+ assert.deepEqual(first.state.cash,[{currency:"EUR",amountMinor:100000},{currency:"USD",amountMinor:-110000}]);
+ const replay=applyAcceptedBrokerEvent(first.state,e);
+ assert.equal(replay.duplicate,true);
+ assert.equal(replay.state.specialistSettlements?.length,1);
+ assert.equal(replay.state.cash[0]?.amountMinor,100000);
+});
+test("specialist physical option delivery requires an explicit asset delta",()=>{
+ const bad=applyAcceptedBrokerEvent(initial,event({type:"SPECIALIST_SETTLEMENT",settlementKind:"OPTION_PHYSICAL_DELIVERY",cashFlows:[{currency:"USD",amountMinor:0}],clientOrderId:undefined,brokerOrderId:undefined,instrument:undefined,quantity:undefined,price:undefined,currency:undefined}));
+ assert.equal(bad.accepted,false);assert.equal(bad.state.halted,true);
+ const good=applyAcceptedBrokerEvent(initial,event({type:"SPECIALIST_SETTLEMENT",settlementKind:"OPTION_PHYSICAL_DELIVERY",cashFlows:[{currency:"USD",amountMinor:0}],assetDelta:{instrument:"AAPL",quantity:100},clientOrderId:undefined,brokerOrderId:undefined,instrument:undefined,quantity:undefined,price:undefined,currency:undefined}));
+ assert.equal(good.accepted,true);assert.equal(good.state.specialistSettlements?.[0]?.assetDelta?.quantity,100);
+});
+test("margin requirement updates are recorded separately and never debit cash",()=>{
+ const r=applyAcceptedBrokerEvent(initial,event({type:"MARGIN_REQUIREMENT_UPDATED",instrument:"ES",venue:"CME",currency:"USD",initialMarginMinor:120000,maintenanceMarginMinor:90000,observedAt:100,clientOrderId:undefined,brokerOrderId:undefined,quantity:undefined,price:undefined}));
+ assert.equal(r.accepted,true);assert.equal(r.state.marginRequirements?.[0]?.initialMarginMinor,120000);assert.equal(r.state.cash.length,0);
+});
+test("invalid margin requirement ordering halts without booking cash",()=>{
+ const r=applyAcceptedBrokerEvent(initial,event({type:"MARGIN_REQUIREMENT_UPDATED",instrument:"ES",venue:"CME",currency:"USD",initialMarginMinor:800,maintenanceMarginMinor:900,observedAt:100,clientOrderId:undefined,brokerOrderId:undefined,quantity:undefined,price:undefined}));
+ assert.equal(r.accepted,false);assert.equal(r.state.halted,true);assert.equal(r.state.cash.length,0);
+});
