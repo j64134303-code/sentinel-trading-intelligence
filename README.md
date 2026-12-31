@@ -20,6 +20,10 @@ A broker-neutral, safety-first trading intelligence foundation. This repository 
 
 See [system acceptance matrix and competitive benchmark](docs/system-by-system-acceptance-and-competitive-benchmark.md) for specialist responsibilities, asset-class acceptance requirements, timeframe gates, competitor comparisons, verified gaps and release criteria. It distinguishes implemented code from unit-tested, integration-tested, paper-verified and production-verified capability.
 
+## Broker adapter boundary
+
+The provider-neutral, versioned broker adapter contract is documented in [docs/broker-adapter-contract.md](docs/broker-adapter-contract.md). Adapters declare their actual transports, authentication methods, sequence semantics and capabilities. They expose read-only account/event/health methods and cannot submit orders. This is an integration contract only; no broker is connected.
+
 ## Safety boundary
 This build is analysis-only. It has no broker connection, cannot submit or close orders, and is not certified for live trading. A LONG/SHORT verdict means only that a candidate passed the current screening rules; it is not a promise of profitability or a command to trade. Uncertain or invalid data must block a setup.
 
