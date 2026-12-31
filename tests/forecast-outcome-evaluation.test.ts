@@ -7,7 +7,7 @@ function forecast(overrides: Partial<ThreeWayForecastRecord> = {}): ThreeWayFore
   return {
     forecastId:"fx-m1-001", systemId:"FOREX", assetClass:"FOREX", symbol:"EURUSD",
     horizonMs:60_000, issuedAt:cutoff-1000, cutoffAt:cutoff,
-    modelVersion:"fx-model-v3", calibrationVersion:"fx-m1-cal-v2",
+    modelVersion:"fx-model-v3", calibrationVersion:"fx-m1-cal-v2", regimeId:"TRENDING",
     probabilityUp:0.70, probabilityDown:0.20, probabilityFlat:0.10,
     neutralBandBps:2, estimatedRoundTripCostBps:1,
     baseRateUp:0.45, baseRateDown:0.45, baseRateFlat:0.10,
@@ -59,9 +59,23 @@ test("summaries never pool different systems, instruments or horizons", () => {
   const summaries=summarizeForecastEvaluations([a,b,c],2);
   assert.equal(summaries.length,3);
   assert.ok(summaries.every(x=>x.status==="INSUFFICIENT_EVIDENCE"));
+  assert.ok(summaries.every(x=>x.reliabilityBins.length===30));
+  assert.ok(summaries.every(x=>x.multiclassExpectedCalibrationError>=0 && x.multiclassExpectedCalibrationError<=1));
+  assert.ok(summaries.every(x=>x.directionalAccuracyWilson95!==null));
 });
 test("rejects duplicate evaluation and validates minimum sample count", () => {
   const a=evaluateForecastOutcome(forecast(),outcome());
   assert.throws(()=>summarizeForecastEvaluations([a,a]),/Duplicate/);
   assert.throws(()=>summarizeForecastEvaluations([a],0),/positive integer/);
+});
+
+test("separates market regimes and reports no false precision for abstention-only cohorts", () => {
+  const trend=evaluateForecastOutcome(forecast({forecastId:"trend-1",regimeId:"TRENDING"}),outcome({forecastId:"trend-1"}));
+  const range=evaluateForecastOutcome(forecast({forecastId:"range-1",regimeId:"RANGING"}),outcome({forecastId:"range-1"}));
+  const summaries=summarizeForecastEvaluations([trend,range],1);
+  assert.equal(summaries.length,2);
+  assert.deepEqual(new Set(summaries.map(x=>x.regimeId)),new Set(["TRENDING","RANGING"]));
+  const abstain=evaluateForecastOutcome(forecast({forecastId:"flat-1",probabilityUp:0.45,probabilityDown:0.40,probabilityFlat:0.15}),outcome({forecastId:"flat-1"}));
+  const abstainSummary=summarizeForecastEvaluations([abstain],1)[0];
+  assert.equal(abstainSummary.directionalAccuracyWilson95,null);
 });
