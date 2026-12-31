@@ -17,7 +17,7 @@ export class PostgresPaperAccountStore {
  async create(accountId:string,currency:string,openingCash:readonly PaperCashBalance[]):Promise<PaperAccountState>{
   const state=createPaperAccountState(accountId,currency,openingCash);
   await this.database.transaction(async tx=>{
-   const inserted=await tx.query<{account_id:string}>(`INSERT INTO sentinel_paper_accounts(account_id,account_sequence,account_state,halted)
+   const inserted=await tx.query<{account_id:string}>(`INSERT INTO sentinel_private.paper_accounts(account_id,account_sequence,account_state,halted)
     VALUES($1,0,$2::jsonb,FALSE) ON CONFLICT(account_id) DO NOTHING RETURNING account_id`,[accountId,JSON.stringify(state)]);
    if(inserted.rowCount!==1)throw new Error("Paper account already exists; refusing to reset its balance");
   });
@@ -25,7 +25,7 @@ export class PostgresPaperAccountStore {
  }
  async get(accountId:string):Promise<PaperAccountState>{
   return this.database.transaction(async tx=>{
-   const r=await tx.query<AccountRow>("SELECT account_id,account_sequence,account_state FROM sentinel_paper_accounts WHERE account_id=$1",[accountId]);
+   const r=await tx.query<AccountRow>("SELECT account_id,account_sequence,account_state FROM sentinel_private.paper_accounts WHERE account_id=$1",[accountId]);
    if(r.rows.length!==1)throw new Error("Paper account not found");
    const state=r.rows[0].account_state;
    if(state.accountId!==accountId||state.sequence!==Number(r.rows[0].account_sequence))throw new Error("Paper account state/sequence mismatch; fail closed");
@@ -34,7 +34,7 @@ export class PostgresPaperAccountStore {
  }
  async apply(accountId:string,order:PaperIOCOrder,result:PaperExecutionResult,instrument:PaperInstrumentSpec,policy:PaperAccountPolicy,now:number):Promise<PaperAccountDecision>{
   return this.database.transaction(async(tx:PaperJournalSqlTransaction)=>{
-   const r=await tx.query<AccountRow>("SELECT account_id,account_sequence,account_state FROM sentinel_paper_accounts WHERE account_id=$1 FOR UPDATE",[accountId]);
+   const r=await tx.query<AccountRow>("SELECT account_id,account_sequence,account_state FROM sentinel_private.paper_accounts WHERE account_id=$1 FOR UPDATE",[accountId]);
    if(r.rows.length!==1)throw new Error("Paper account not found");
    const state=r.rows[0].account_state;
    if(state.accountId!==accountId||state.sequence!==Number(r.rows[0].account_sequence))throw new Error("Paper account state/sequence mismatch; fail closed");
@@ -42,15 +42,15 @@ export class PostgresPaperAccountStore {
    if(decision.duplicate)return decision;
    if(!decision.accepted){
     if(decision.state.halted){
-     const halted=await tx.query("UPDATE sentinel_paper_accounts SET account_state=$2::jsonb,halted=TRUE,updated_at=now() WHERE account_id=$1",[accountId,JSON.stringify(decision.state)]);
+     const halted=await tx.query("UPDATE sentinel_private.paper_accounts SET account_state=$2::jsonb,halted=TRUE,updated_at=now() WHERE account_id=$1",[accountId,JSON.stringify(decision.state)]);
      if(halted.rowCount!==1)throw new Error("Paper account halt state could not be persisted; transaction rolled back");
     }
     return decision;
    }
    const fingerprint=hash({order,result,instrument});
-   await tx.query(`INSERT INTO sentinel_paper_account_events(account_id,account_sequence,order_id,result_fingerprint,order_payload,execution_result,state_after)
+   await tx.query(`INSERT INTO sentinel_private.paper_account_events(account_id,account_sequence,order_id,result_fingerprint,order_payload,execution_result,state_after)
     VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb)`,[accountId,decision.state.sequence,order.orderId,fingerprint,JSON.stringify(order),JSON.stringify(result),JSON.stringify(decision.state)]);
-   const updated=await tx.query("UPDATE sentinel_paper_accounts SET account_sequence=$2,account_state=$3::jsonb,halted=FALSE,updated_at=now() WHERE account_id=$1 AND account_sequence=$4",
+   const updated=await tx.query("UPDATE sentinel_private.paper_accounts SET account_sequence=$2,account_state=$3::jsonb,halted=FALSE,updated_at=now() WHERE account_id=$1 AND account_sequence=$4",
     [accountId,decision.state.sequence,JSON.stringify(decision.state),state.sequence]);
    if(updated.rowCount!==1)throw new Error("Paper account compare-and-swap failed; transaction rolled back");
    return decision;
