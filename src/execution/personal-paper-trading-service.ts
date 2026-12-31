@@ -1,4 +1,5 @@
-import { evaluateTradeAuthority, type TradeApproval, type TradeProposal, type TradingAuthorityPolicy, type TradeAuthorityResult } from "./trading-authority.ts";
+import { type TradeApproval, type TradeProposal, type TradingAuthorityPolicy, type TradeAuthorityResult } from "./trading-authority.ts";
+import { evaluateTradeAuthorityWithRisk, type TradeRiskContext } from "./risk-backed-trading-authority.ts";
 import { SentinelPaperTradingService, type PaperTradingDecision } from "./paper-trading-service.ts";
 import type { AuthenticatedMarketMessage } from "../market/authenticated-feed.ts";
 import type { PaperBookSnapshot, PaperIOCOrder } from "./paper-execution.ts";
@@ -6,6 +7,7 @@ import type { PaperBookSnapshot, PaperIOCOrder } from "./paper-execution.ts";
 export interface PersonalPaperTradeRequest {
  proposal:TradeProposal;
  authorityPolicy:TradingAuthorityPolicy;
+ riskContext:TradeRiskContext;
  approval?:TradeApproval;
  order:PaperIOCOrder;
  quotes:AuthenticatedMarketMessage[];
@@ -24,7 +26,7 @@ export class SentinelPersonalPaperTradingService {
  private readonly paper:SentinelPaperTradingService;
  constructor(paper:SentinelPaperTradingService) { this.paper=paper; }
  async evaluate(request:PersonalPaperTradeRequest):Promise<PersonalPaperTradeResult> {
-  const authority=evaluateTradeAuthority(request.proposal,request.authorityPolicy,request.now,request.approval);
+  const authority=evaluateTradeAuthorityWithRisk(request.proposal,request.authorityPolicy,request.riskContext,request.now,request.approval);
   if(authority.status==="BLOCKED")return {status:"AUTHORITY_BLOCKED",authority,paper:null,reasons:authority.reasons};
   if(authority.status==="AWAITING_APPROVAL")return {status:"AWAITING_APPROVAL",authority,paper:null,reasons:authority.reasons};
   const p=request.proposal,o=request.order;
