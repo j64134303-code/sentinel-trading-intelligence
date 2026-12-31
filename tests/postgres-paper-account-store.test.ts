@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {PostgresPaperAccountStore} from "../src/execution/postgres-paper-account-store.ts";
+import {verifyPaperAccountHistory,type PaperAccountHistoryEvent} from "../src/execution/paper-account-recovery.ts";
+import type {PaperExecutionResult} from "../src/execution/paper-execution.ts";
 import type {PaperJournalSqlDatabase,PaperJournalSqlTransaction,PaperJournalSqlResult} from "../src/execution/postgres-paper-journal.ts";
 import type {PaperAccountState} from "../src/execution/paper-account-ledger.ts";
 import {simulatePaperIOC,type PaperIOCOrder,type PaperBookSnapshot} from "../src/execution/paper-execution.ts";
@@ -67,4 +69,32 @@ test("Postgres store refuses unknown accounts and conflicting replays",async()=>
  const changed={...result,commission:result.commission+1};
  const d=await store.apply("db-account",order,changed,instrument,policy,10000);
  assert.equal(d.accepted,false);assert.equal(d.state.halted,true);assert.equal((await store.get("db-account")).halted,true);
+});
+
+function canonical(value:unknown):string {
+ if(value===undefined)return "null";
+ if(value===null||typeof value!=="object")return JSON.stringify(value);
+ if(Array.isArray(value))return "["+value.map(canonical).join(",")+"]";
+ const o=value as Record<string,unknown>;
+ return "{"+Object.keys(o).sort().map(k=>JSON.stringify(k)+":"+canonical(o[k])).join(",")+"}";
+}
+test("account recovery verifies complete ordered immutable history",async()=>{
+ const db=new FakeDb(),store=new PostgresPaperAccountStore(db);
+ const opening=await store.create("db-account","USD",[{currency:"USD",amountMinor:100000}]);
+ await store.apply("db-account",order,result,instrument,policy,10000);
+ const p=db.events[0] as readonly unknown[];
+ const event:PaperAccountHistoryEvent={
+  account_id:String(p[0]),account_sequence:Number(p[1]),order_id:String(p[2]),result_fingerprint:String(p[3]),
+  order_payload:p[4] as PaperIOCOrder,execution_result:p[5] as PaperExecutionResult,
+  instrument_payload:p[6] as typeof instrument,state_after:p[7] as PaperAccountState
+ };
+ const current=await store.get("db-account");
+ const valid=verifyPaperAccountHistory(opening,current,[event]);
+ assert.equal(valid.valid,true);assert.equal(valid.verifiedEvents,1);
+ const missing=verifyPaperAccountHistory(opening,current,[]);
+ assert.equal(missing.valid,false);
+ const tampered=verifyPaperAccountHistory(opening,current,[{...event,result_fingerprint:"0".repeat(64)}]);
+ assert.equal(tampered.valid,false);
+ const reordered=verifyPaperAccountHistory(opening,current,[{...event,account_sequence:2}]);
+ assert.equal(reordered.valid,false);
 });
