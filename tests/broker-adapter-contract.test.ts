@@ -51,7 +51,7 @@ test("HMAC webhook and FIX session declarations require matching transports",()=
 });
 
 test("adapter may never claim order submission authority",()=>{
-  const unsafe=validateBrokerAdapterDescriptor({...descriptor,capabilities:{...descriptor.capabilities,orderSubmission:true as false}});
+  const unsafe=validateBrokerAdapterDescriptor({...descriptor,capabilities:{...descriptor.capabilities,orderSubmission:true as unknown as false}});
   assert.equal(unsafe.valid,false);
   if(!unsafe.valid)assert.ok(unsafe.reasons.some(x=>x.includes("order-submission authority")));
 });
