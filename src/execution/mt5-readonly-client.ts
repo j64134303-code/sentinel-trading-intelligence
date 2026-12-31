@@ -58,7 +58,7 @@ export class Mt5ReadOnlyClient {
   async tick(symbol:string):Promise<Mt5Tick>{
     if(!/^[A-Za-z0-9._-]{1,32}$/.test(symbol))throw new TypeError("Invalid MT5 symbol");
     const v=await this.#get(`/tick?symbol=${encodeURIComponent(symbol)}`);
-    if(!record(v)||v.symbol!==symbol||!Number.isSafeInteger(v.time)||![v.bid,v.ask,v.last].every(finite)||v.bid<=0||v.ask<v.bid)
+    if(!record(v)||v.symbol!==symbol||!Number.isSafeInteger(v.time)||!finite(v.bid)||!finite(v.ask)||!finite(v.last)||v.bid<=0||v.ask<v.bid)
       throw new Mt5BridgeError("INVALID_RESPONSE","Invalid MT5 tick response");
     return {symbol,time:v.time as number,bid:v.bid as number,ask:v.ask as number,last:v.last as number};
   }
