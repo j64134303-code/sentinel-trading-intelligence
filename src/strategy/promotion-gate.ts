@@ -103,7 +103,8 @@ export function assessStrategyPromotion(
     reasons.push("Evidence source concentration exceeds the promotion policy");
   }
   const wf = evidence.walkForward;
-  if (!wf || wf.status !== "PASS") reasons.push("Walk-forward validation has not passed");
+  if (!wf || wf.status === "INCONCLUSIVE") reasons.push("Walk-forward validation is inconclusive and has not passed");
+  else if (wf.status === "FAIL") reasons.push("Walk-forward validation failed its predeclared thresholds");
   if (!wf || !Array.isArray(wf.folds) || wf.folds.length < policy.minimumFolds) reasons.push("Insufficient walk-forward folds");
   if (!wf || !finite(wf.totalTrades) || wf.totalTrades < policy.minimumTrades) reasons.push("Insufficient aggregate walk-forward trades");
   if (!wf || !finite(wf.profitableFoldPct) || wf.profitableFoldPct < policy.minimumProfitableFoldPct) {
