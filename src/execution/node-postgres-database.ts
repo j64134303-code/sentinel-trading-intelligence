@@ -9,7 +9,7 @@ export interface PgPoolLike {connect():Promise<PgClientLike>;}
  * The caller supplies a TLS-verified, least-privilege Pool from its runtime.
  */
 export class NodePostgresAccountingDatabase implements BrokerAccountingSqlDatabase {
- constructor(private readonly pool:PgPoolLike){}
+ private readonly pool:PgPoolLike;\n constructor(pool:PgPoolLike){this.pool=pool;}
  async transaction<T>(work:(tx:BrokerAccountingSqlTransaction)=>Promise<T>):Promise<T>{
   const client=await this.pool.connect();
   let began=false;
