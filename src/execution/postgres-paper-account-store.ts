@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { PaperExecutionResult, PaperIOCOrder } from "./paper-execution.ts";
 import { applyPaperExecutionToAccount, createPaperAccountState, type PaperAccountDecision, type PaperAccountPolicy, type PaperAccountState, type PaperInstrumentSpec, type PaperCashBalance } from "./paper-account-ledger.ts";
 import type { PaperJournalSqlDatabase, PaperJournalSqlTransaction } from "./postgres-paper-journal.ts";
+import type { PaperAccountHistoryEvent } from "./paper-account-recovery.ts";
 function canonical(value:unknown):string {
  if(value===undefined)return "null";
  if(value===null||typeof value!=="object")return JSON.stringify(value);
@@ -30,6 +31,25 @@ export class PostgresPaperAccountStore {
    const state=r.rows[0].account_state;
    if(state.accountId!==accountId||state.sequence!==Number(r.rows[0].account_sequence))throw new Error("Paper account state/sequence mismatch; fail closed");
    return state;
+  });
+ }
+ async history(accountId:string):Promise<PaperAccountHistoryEvent[]>{
+  return this.database.transaction(async tx=>{
+   const r=await tx.query<Record<string,unknown>>(
+    "SELECT account_id,account_sequence,order_id,result_fingerprint,state_fingerprint,order_payload,execution_result,instrument_payload,state_after FROM sentinel_private.paper_account_events WHERE account_id=$1 ORDER BY account_sequence ASC",
+    [accountId]
+   );
+   return r.rows.map(row=>({
+    account_id:String(row.account_id),
+    account_sequence:Number(row.account_sequence),
+    order_id:String(row.order_id),
+    result_fingerprint:String(row.result_fingerprint),
+    state_fingerprint:String(row.state_fingerprint),
+    order_payload:row.order_payload as PaperIOCOrder,
+    execution_result:row.execution_result as PaperExecutionResult,
+    instrument_payload:row.instrument_payload as PaperInstrumentSpec,
+    state_after:row.state_after as PaperAccountState
+   }));
   });
  }
  async apply(accountId:string,order:PaperIOCOrder,result:PaperExecutionResult,instrument:PaperInstrumentSpec,policy:PaperAccountPolicy,now:number):Promise<PaperAccountDecision>{
