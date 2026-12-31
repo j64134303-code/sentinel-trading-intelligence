@@ -22,7 +22,9 @@ class FakeDb implements PaperJournalSqlDatabase {
     this.events.push(params);return {rows:[],rowCount:1};
    }
    if(sql.startsWith("UPDATE sentinel_paper_accounts")){
-    if(!this.row||this.row.sequence!==Number(params[3]))return {rows:[],rowCount:0};
+    if(!this.row||this.row.accountId!==params[0])return {rows:[],rowCount:0};
+    if(params.length===2){this.row=JSON.parse(String(params[1])) as PaperAccountState;return {rows:[],rowCount:1};}
+    if(this.row.sequence!==Number(params[3]))return {rows:[],rowCount:0};
     this.row=JSON.parse(String(params[2])) as PaperAccountState;return {rows:[],rowCount:1};
    }
    throw new Error("Unexpected SQL in fake DB: "+sql);
@@ -64,5 +66,5 @@ test("Postgres store refuses unknown accounts and conflicting replays",async()=>
  await store.apply("db-account",order,result,instrument,policy,10000);
  const changed={...result,commission:result.commission+1};
  const d=await store.apply("db-account",order,changed,instrument,policy,10000);
- assert.equal(d.accepted,false);assert.equal(d.state.halted,true);
+ assert.equal(d.accepted,false);assert.equal(d.state.halted,true);assert.equal((await store.get("db-account")).halted,true);
 });
