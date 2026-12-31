@@ -89,3 +89,15 @@ This repository now contains the integration code and migration definitions, but
 8. Keep order submission disabled. A successful ingestion or reconciliation is not permission to trade; live execution requires a separate explicit approval, provider authorisation, risk review and operational sign-off.
 
 No broker vendor has been selected or authenticated in this repository, no PostgreSQL host or credentials have been supplied, and no cloud runtime has been deployed. Consequently, this is a tested integration boundary and deployment runbook—not a claim of live production connectivity.
+
+## Durable broker snapshot reconciliation
+
+Broker account snapshots now have a separate HMAC verification boundary in `authenticateBrokerSnapshot`. It verifies the exact raw bytes and signed timestamp, binds broker/account identity to the configured credential, enforces body-size and freshness limits, and replaces untrusted authentication/provenance/receipt-time fields. The HTTP adapter must pass the unchanged request body and the same key-id, timestamp and signature headers used by the broker webhook verifier.
+
+`PostgresBrokerReconciliationStore` locks the event cursor and accounting projection, derives expected positions, orders, cash and specialist contract positions from that durable projection, then compares them with the authenticated broker snapshot. Equity, margin and unknown-order exposure are supplied separately as independently calculated risk/valuation metrics; they are never inferred from broker-provided snapshot values. A reconciliation result is written to the append-only `sentinel_broker_reconciliation` audit table. If any comparison fails, the account projection is marked HALTED in the same transaction. Duplicate snapshot IDs and sequences are rejected by application checks and database uniqueness constraints.
+
+Apply migration `005_sentinel_broker_reconciliation.sql` after migrations 001–004. The runtime role requires SELECT/INSERT on the reconciliation audit table and no UPDATE/DELETE/TRUNCATE privileges. A RECONCILED result still has `permitsNewExposure: false`; it is an audit comparison only, not an execution authorisation. A HALT is durable and is not automatically cleared by a later matching snapshot.
+
+The snapshot sequence must follow the provider integration contract and be monotonic in the same account event sequence domain used by Sentinel. If a broker supplies an independent snapshot counter, the vendor adapter must map it to a verified account watermark rather than pretending the counters are interchangeable.
+
+The authenticated snapshot and durable reconciliation code are implemented, but no broker provider, live PostgreSQL database, HTTP deployment or independently trusted equity/margin valuation feed is connected yet.
