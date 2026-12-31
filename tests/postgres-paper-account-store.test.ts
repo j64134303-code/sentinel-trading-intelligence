@@ -101,6 +101,8 @@ test("account recovery verifies complete ordered immutable history",async()=>{
  assert.equal(alteredState.valid,false);
  const reordered=verifyPaperAccountHistory(opening,current,[{...event,account_sequence:2}]);
  assert.equal(reordered.valid,false);
+ const alteredIndex=verifyPaperAccountHistory(opening,{...current,appliedOrders:{...current.appliedOrders,[order.orderId]:"forged"}},[event]);
+ assert.equal(alteredIndex.valid,false);
 });
 
 
