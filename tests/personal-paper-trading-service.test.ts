@@ -78,7 +78,7 @@ test("risk guardian is computed from account and market evidence, not a caller b
 });
 test("risk context blocks stale, future and wrong-symbol snapshots",async()=>{
  for(const snapshot of [
-  {...riskContext.snapshot,observedAt:1},
+  {...riskContext.snapshot,observedAt:now-40_000},
   {...riskContext.snapshot,observedAt:now+1},
   {...riskContext.snapshot,symbol:"GBPUSD"}
  ]){
