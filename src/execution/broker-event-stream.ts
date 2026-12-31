@@ -1,10 +1,15 @@
-export type BrokerEventType = "ORDER_ACKNOWLEDGED" | "PARTIAL_FILL" | "FILL" | "CANCELLED" | "REJECTED" | "FEE_CHARGED" | "POSITION_ADJUSTED" | "CASH_ADJUSTED";
+export type BrokerEventType = "ORDER_ACKNOWLEDGED" | "PARTIAL_FILL" | "FILL" | "CANCELLED" | "REJECTED" | "FEE_CHARGED" | "POSITION_ADJUSTED" | "CASH_ADJUSTED" | "SPECIALIST_SETTLEMENT" | "MARGIN_REQUIREMENT_UPDATED";
 export interface BrokerEvent {
   brokerId: string; accountId: string; eventId: string; sequence: number;
   type: BrokerEventType; occurredAt: number; receivedAt: number;
   clientOrderId?: string; brokerOrderId?: string; instrument?: string;
   quantity?: number; price?: number; feeMinor?: number; currency?: string;
-  adjustmentReference?: string; authenticationVerified: boolean; provenanceId: string;
+  adjustmentReference?: string;
+  settlementKind?:"FOREX_TRADE"|"SPOT_TRADE"|"CFD_CASH"|"FUTURES_VARIATION"|"PERPETUAL_FUNDING"|"OPTION_EXPIRY_CASH"|"OPTION_PHYSICAL_DELIVERY"|"BOND_COUPON"|"BOND_MATURITY"|"BORROW"|"FINANCING"|"TAX"|"CORPORATE_ACTION";
+  cashFlows?:readonly {currency:string;amountMinor:number}[];
+  assetDelta?:{instrument:string;quantity:number};
+  initialMarginMinor?:number;maintenanceMarginMinor?:number;venue?:string;observedAt?:number;
+  authenticationVerified: boolean; provenanceId: string;
 }
 export interface BrokerEventStreamState {
   brokerId: string; accountId: string; lastSequence: number; lastOccurredAt: number;
@@ -34,8 +39,15 @@ function validEvent(e: BrokerEvent): string[] {
   if (e.type==="FEE_CHARGED" && (!e.clientOrderId?.trim() || !Number.isSafeInteger(e.feeMinor) || (e.feeMinor??0)<0 || !e.currency?.trim())) r.push("Fee event is incomplete or invalid");
   if ((e.type==="POSITION_ADJUSTED" || e.type==="CASH_ADJUSTED") && (!e.adjustmentReference?.trim() || !e.currency?.trim())) r.push("Account adjustment requires a reference and currency");
   if (e.type==="POSITION_ADJUSTED" && (!e.instrument?.trim() || !Number.isFinite(e.quantity) || e.quantity===0)) r.push("Position adjustment is invalid");
+  if(e.type==="SPECIALIST_SETTLEMENT"){
+    if(!e.settlementKind||!Array.isArray(e.cashFlows)||e.cashFlows.length===0)r.push("Specialist settlement requires a kind and cashflow legs");
+    if(e.cashFlows?.some(x=>! /^[A-Z]{3}$/.test(x.currency)||!Number.isSafeInteger(x.amountMinor)))r.push("Specialist settlement cashflow leg is invalid");
+    if(e.assetDelta&&(!e.assetDelta.instrument?.trim()||!Number.isFinite(e.assetDelta.quantity)||e.assetDelta.quantity===0))r.push("Specialist settlement asset delta is invalid");
+    if(e.settlementKind==="OPTION_PHYSICAL_DELIVERY"&&!e.assetDelta)r.push("Physical option delivery requires explicit asset delivery evidence");
+  }
+  if(e.type==="MARGIN_REQUIREMENT_UPDATED"&&(!Number.isSafeInteger(e.initialMarginMinor)||!Number.isSafeInteger(e.maintenanceMarginMinor)|| (e.initialMarginMinor??-1)<(e.maintenanceMarginMinor??0)||(e.maintenanceMarginMinor??-1)<0||!e.venue?.trim()||!e.instrument?.trim()||!Number.isFinite(e.observedAt)||!e.currency?.trim()))r.push("Verified margin requirement update is incomplete");
   if (e.type==="CASH_ADJUSTED" && (!Number.isSafeInteger(e.feeMinor) || e.feeMinor===0)) r.push("Cash adjustment amount is invalid");
-  if (!["ORDER_ACKNOWLEDGED","PARTIAL_FILL","FILL","CANCELLED","REJECTED","FEE_CHARGED","POSITION_ADJUSTED","CASH_ADJUSTED"].includes(e.type)) r.push("Unsupported broker event type");
+  if (!["ORDER_ACKNOWLEDGED","PARTIAL_FILL","FILL","CANCELLED","REJECTED","FEE_CHARGED","POSITION_ADJUSTED","CASH_ADJUSTED","SPECIALIST_SETTLEMENT","MARGIN_REQUIREMENT_UPDATED"].includes(e.type)) r.push("Unsupported broker event type");
   return r;
 }
 /** Pure stream-integrity gate. A production store must persist state and raw event atomically. */
