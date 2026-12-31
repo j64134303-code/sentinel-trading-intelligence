@@ -232,3 +232,5 @@ Additional instrument-specific primitives calculate bond accrued coupon and dirt
 
 
 Specialist position reconciliation now has a versioned event path into the account projection and broker snapshot comparison. Currency cashflow conversion uses explicit per-currency minor-unit precision and rejects values that would require silent rounding; it does not invent FX conversion rates. Specialist position evidence remains broker-authenticated input, not a position inferred from a valuation mark.
+
+The specialist settlement event adapter now bridges Forex/spot fills and specialist cashflow calculations into the shared durable event stream using explicit currency precision; verified margin requirements enter as separate non-cash events.
