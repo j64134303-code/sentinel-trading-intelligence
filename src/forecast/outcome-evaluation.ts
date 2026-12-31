@@ -118,8 +118,8 @@ export function evaluateForecastOutcome(
 
   const probs = [forecast.probabilityUp, forecast.probabilityDown, forecast.probabilityFlat];
   const base = [forecast.baseRateUp, forecast.baseRateDown, forecast.baseRateFlat];
-  if (!validateDistribution(...probs, policy.maximumProbability) ||
-      !validateDistribution(...base, policy.maximumProbability)) throw new Error("Forecast or base-rate probabilities must sum to one");
+  if (!validateDistribution(probs[0], probs[1], probs[2], policy.maximumProbability) ||
+      !validateDistribution(base[0], base[1], base[2], policy.maximumProbability)) throw new Error("Forecast or base-rate probabilities must sum to one");
 
   const actual = classifyReturn(outcome.realizedReturnBps, forecast.neutralBandBps);
   const directionalProbability = Math.max(forecast.probabilityUp, forecast.probabilityDown);
@@ -128,13 +128,13 @@ export function evaluateForecastOutcome(
     : forecast.probabilityUp >= forecast.probabilityDown ? "UP" : "DOWN";
   const netDirectionalReturnBps = decision === "ABSTAIN" ? 0 :
     (decision === "UP" ? outcome.realizedReturnBps : -outcome.realizedReturnBps) - outcome.realizedRoundTripCostBps;
-  const score = brier(...probs, actual);
-  const baselineScore = brier(...base, actual);
+  const score = brier(probs[0], probs[1], probs[2], actual);
+  const baselineScore = brier(base[0], base[1], base[2], actual);
   return {
     forecastId: forecast.forecastId, systemId: forecast.systemId, assetClass: forecast.assetClass,
     symbol: forecast.symbol, horizonMs: forecast.horizonMs, modelVersion: forecast.modelVersion,
     calibrationVersion: forecast.calibrationVersion, actual, decision, brierScore: score,
-    baselineBrierScore: baselineScore, logLoss: logLoss(...probs, actual),
+    baselineBrierScore: baselineScore, logLoss: logLoss(probs[0], probs[1], probs[2], actual),
     netDirectionalReturnBps, beatBaseRate: score < baselineScore,
     evaluatedAt: outcome.realizedAt, isTradeInstruction: false
   };
