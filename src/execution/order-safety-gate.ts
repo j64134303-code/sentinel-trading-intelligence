@@ -1,7 +1,10 @@
 import { maySubmitOrder, type OrderState } from "./order-state.ts";
+import { validateSystemTradeBinding, type SystemTradeBinding, type SystemTradePolicy } from "./system-trade-binding.ts";
 
 export interface OrderSafetyGateInput {
   orderState: OrderState;
+  systemBinding: SystemTradeBinding;
+  systemPolicy: SystemTradePolicy;
   explicitApproval: boolean;
   strategyId: string;
   strategyQuarantined: boolean;
@@ -35,6 +38,9 @@ export function evaluateOrderSafetyGate(input: OrderSafetyGateInput): OrderSafet
     return { allowed: false, reasons: ["Missing safety state"], checkedAt: 0 };
   }
   if (typeof input.strategyId !== "string" || !input.strategyId.trim()) fail("Missing strategy identity");
+  const identity = validateSystemTradeBinding(input.systemBinding, input.systemPolicy);
+  if (!identity.allowed) fail("System/strategy/account identity gate failed: " + identity.reasons.join("; "));
+  else if (identity.strategyId !== input.strategyId) fail("Order strategy does not match its bound system identity");
   if (!Number.isFinite(input.evaluatedAt) || !Number.isFinite(input.now) ||
       !Number.isFinite(input.maxStateAgeMs) || input.maxStateAgeMs < 0 ||
       input.evaluatedAt > input.now || input.now - input.evaluatedAt > input.maxStateAgeMs) {
