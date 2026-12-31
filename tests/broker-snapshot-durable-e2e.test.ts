@@ -78,7 +78,7 @@ test("readiness expires when reconciliation becomes stale or the broker event cu
  await ingestAuthenticatedBrokerSnapshot(x.raw,x.headers,credential,store,metrics,now);
  const stale=await store.loadExecutionReadiness("broker","acct",now+60000,1000);
  assert.equal(stale.status,"HALT");
- db.cursor.last_sequence=1;
+ db.cursor.last_sequence=1;db.state={...initial,lastSequence:1};
  const advanced=await store.loadExecutionReadiness("broker","acct",now+100,30000);
  assert.equal(advanced.status,"HALT");
  assert.ok(advanced.reasons.some(x=>x.includes("events have advanced")));
