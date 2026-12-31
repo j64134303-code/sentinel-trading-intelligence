@@ -9,7 +9,7 @@ class FakeDb implements PaperJournalSqlDatabase {
  async transaction<T>(work:(tx:PaperJournalSqlTransaction)=>Promise<T>):Promise<T>{
   const before=this.row,events=[...this.events];
   const tx:PaperJournalSqlTransaction={query:async <Row extends Record<string,unknown>=Record<string,unknown>>(sql:string,params:readonly unknown[]=[]):Promise<PaperJournalSqlResult<Row>>=>{
-   if(sql.includes("INSERT INTO sentinel_paper_accounts")){
+   if(sql.includes("INSERT INTO sentinel_private.paper_accounts")){
     if(this.row)return {rows:[],rowCount:0};
     this.row=JSON.parse(String(params[1])) as PaperAccountState;
     return {rows:[{account_id:String(params[0])} as unknown as Row],rowCount:1};
@@ -18,10 +18,10 @@ class FakeDb implements PaperJournalSqlDatabase {
     if(!this.row||this.row.accountId!==params[0])return {rows:[],rowCount:0};
     return {rows:[{account_id:this.row.accountId,account_sequence:this.row.sequence,account_state:this.row} as unknown as Row],rowCount:1};
    }
-   if(sql.includes("INSERT INTO sentinel_paper_account_events")){
+   if(sql.includes("INSERT INTO sentinel_private.paper_account_events")){
     this.events.push(params);return {rows:[],rowCount:1};
    }
-   if(sql.startsWith("UPDATE sentinel_paper_accounts")){
+   if(sql.startsWith("UPDATE sentinel_private.paper_accounts")){
     if(!this.row||this.row.accountId!==params[0])return {rows:[],rowCount:0};
     if(params.length===2){this.row=JSON.parse(String(params[1])) as PaperAccountState;return {rows:[],rowCount:1};}
     if(this.row.sequence!==Number(params[3]))return {rows:[],rowCount:0};
