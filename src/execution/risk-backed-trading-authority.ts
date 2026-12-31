@@ -25,10 +25,19 @@ export function evaluateTradeAuthorityWithRisk(
   const account = context?.account;
   const evidenceReasons: string[] = [];
 
-  if (!context || !account || !snapshot || !Number.isFinite(now)) {
-    evidenceReasons.push("Independent account and market risk context is missing");
+  if (!proposal || !policy || !context || !account || !snapshot || !Number.isFinite(now)) {
+    evidenceReasons.push("Proposal, authority policy or independent account and market risk context is missing");
   } else {
-    if (snapshot.symbol.trim().toUpperCase() !== proposal.symbol.trim().toUpperCase()) {
+    const limitValues = Object.values(limits);
+    if (!limitValues.every(Number.isFinite) || limits.maxRiskPerTradePct <= 0 ||
+        limits.maxDailyDrawdownPct <= 0 || limits.maxAggregateOpenRiskPct <= 0 ||
+        limits.maxSpreadBps <= 0 || limits.maxOpenPositions < 1 ||
+        limits.maxSnapshotAgeMs <= 0 || limits.minIndependentSources < 1 ||
+        limits.maxSourceDeviationBps <= 0) {
+      evidenceReasons.push("Risk limit configuration is invalid or non-finite");
+    }
+    if (typeof snapshot.symbol !== "string" || typeof proposal.symbol !== "string" ||
+        snapshot.symbol.trim().toUpperCase() !== proposal.symbol.trim().toUpperCase()) {
       evidenceReasons.push("Risk snapshot symbol does not match the proposed instrument");
     }
     if (!Number.isFinite(snapshot.observedAt) || snapshot.observedAt > now ||
