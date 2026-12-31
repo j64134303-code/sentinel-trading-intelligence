@@ -209,3 +209,8 @@ A deterministic broker-event accounting reducer now projects accepted acknowledg
 ### Durable broker event accounting boundary
 
 A PostgreSQL transaction adapter now coordinates the raw append-only broker event, per-account stream cursor and accounting projection in one commit. It locks the cursor, verifies event ordering and replay fingerprints, then writes the event and projection atomically; a failed write must roll back the transaction. Migration 003 adds the per-account projection row. This adapter is covered by mock-transaction tests but is not yet connected to a deployed database or live broker. See [durable broker event accounting](docs/durable-broker-event-accounting.md).
+
+
+### Durable accounting-to-broker reconciliation bridge
+
+A new reconciliation bridge derives expected positions and orders from the durable accounting projection, then compares them against an authenticated broker snapshot. It maps Sentinel's acknowledged order state to the broker's open state and keeps snapshot sequence watermarks distinct from event-stream sequences. Cash, equity and margin require a separately verified valuation ledger: the current fill reducer does not yet book full trade principal or derive complete account valuation, so the bridge will not pretend its partial fee/cash projection is authoritative. Unknown exposure or any mismatch halts; even a clean reconciliation never authorises new exposure. See [durable broker reconciliation](docs/durable-broker-reconciliation.md).
