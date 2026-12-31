@@ -248,3 +248,8 @@ Specialist position reconciliation now has a versioned event path into the accou
 The specialist settlement event adapter now bridges Forex/spot fills and specialist cashflow calculations into the shared durable event stream using explicit currency precision; verified margin requirements enter as separate non-cash events.
 
 Production integration foundations now include raw-body HMAC broker webhook authentication, account-bound signed ingress, a node-postgres transaction adapter, safe one-time account provisioning, and migration 004 for append-only event integrity. These are implementation foundations only; no broker, PostgreSQL host, credentials or runtime deployment is connected yet. See `docs/durable-broker-event-accounting.md` for the activation runbook.
+
+
+### Historical event reconstruction
+
+Point-in-time replay of what a specific instrument showed before, during and after an event, including median price moves and spread changes. Missing phases and unavailable historical observations are never invented. See [historical event reconstruction](docs/historical-event-reconstruction.md). The replay is descriptive, not causal proof or a trading signal.
