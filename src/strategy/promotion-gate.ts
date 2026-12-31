@@ -110,12 +110,13 @@ export function assessStrategyPromotion(
   let foldsChronological = folds.length > 0;
   for (let i=0;i<folds.length;i++) {
     const fold=folds[i];
+    const previous = i > 0 ? folds[i-1] : undefined;
     if (!fold || !Number.isInteger(fold.index) || fold.index !== i+1 ||
         !finite(fold.trainStart) || !finite(fold.trainEnd) || !finite(fold.testStart) || !finite(fold.testEnd) ||
         fold.trainStart !== 0 || fold.trainEnd >= fold.testStart || fold.testEnd < fold.testStart ||
         !fold.sufficientTrades || !fold.result || !Number.isInteger(fold.result.tradeCount) || fold.result.tradeCount < 0 ||
         !finite(fold.result.netPnl) || !finite(fold.result.maxDrawdownPct) || fold.result.maxDrawdownPct < 0 ||
-        (i>0 && (fold.testStart <= folds[i-1].testEnd || fold.trainEnd <= folds[i-1].trainEnd))) foldsChronological=false;
+        (i>0 && (!previous || fold.testStart <= previous.testEnd || fold.trainEnd <= previous.trainEnd))) foldsChronological=false;
   }
   if (!foldsChronological) reasons.push("Walk-forward folds are malformed, overlapping, or not expanding chronologically");
   if (!wf || !finite(wf.totalTrades) || wf.totalTrades < policy.minimumTrades) reasons.push("Insufficient aggregate walk-forward trades");
