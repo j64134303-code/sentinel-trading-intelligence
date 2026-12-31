@@ -16,7 +16,7 @@ export class TwelveDataApiError extends Error {
 }
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 const price=(v:unknown):number=>{const n=typeof v==="string"?Number(v):NaN;if(!Number.isFinite(n)||n<=0)throw new TwelveDataApiError("INVALID_RESPONSE","Twelve Data returned an invalid price");return n;};
-const timestamp=(v:unknown):number=>{if(typeof v!=="string")throw new TwelveDataApiError("INVALID_RESPONSE","Twelve Data timestamp is missing");const n=Date.parse(v.endsWith("Z")?v:v.replace(" ","T")+"Z");if(!Number.isFinite(n))throw new TwelveDataApiError("INVALID_RESPONSE","Twelve Data timestamp is invalid");return n;};
+const timestamp=(v:unknown):number=>{if(typeof v!=="string")throw new TwelveDataApiError("INVALID_RESPONSE","Twelve Data timestamp is missing");const normalized=v.replace(" ","T");const n=Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/.test(normalized)?normalized:normalized+"Z");if(!Number.isFinite(n))throw new TwelveDataApiError("INVALID_RESPONSE","Twelve Data timestamp is invalid");return n;};
 const intervalMap:Record<OandaGranularity,TwelveDataInterval|undefined>={
  M1:"1min",M2:undefined,M4:undefined,M5:"5min",M10:undefined,M15:"15min",M30:"30min",
  H1:"1h",H2:"2h",H3:undefined,H4:"4h",H6:undefined,H8:"8h",H12:undefined,D:"1day",W:"1week"
