@@ -43,9 +43,10 @@ export function applyAccountValuationEvent(state:AccountValuationState,event:Acc
  if(state.halted)return {accepted:false as const,duplicate:false as const,state,reasons:["Valuation ledger is halted"]};
  const id=event.type==="CASH_MOVEMENT"?event.movement.eventId:event.type==="POSITION_MARK"?event.mark.markId:event.mark.markId;
  const seq=event.type==="CASH_MOVEMENT"?event.movement.sequence:state.lastSequence+1;
- if(!id?.trim()||!Number.isSafeInteger(seq)||seq!==state.lastSequence+1)return fail(state,["Valuation event identity or sequence is invalid"]);
+ if(!id?.trim()||!Number.isSafeInteger(seq))return fail(state,["Valuation event identity or sequence is invalid"]);
  const fp=stable(event),prior=state.appliedEventIds[id];
  if(prior!==undefined)return prior===fp?{accepted:true as const,duplicate:true as const,state,reasons:[]} : fail(state,["Conflicting valuation event replay"]);
+ if(seq!==state.lastSequence+1)return fail(state,["Valuation event sequence is invalid"]);
  let cash=[...state.cash],movements=[...state.cashMovements],positionMarks=[...state.positionMarks],fxMarks=[...state.fxMarks];
  if(event.type==="CASH_MOVEMENT"){
   const m=event.movement;
