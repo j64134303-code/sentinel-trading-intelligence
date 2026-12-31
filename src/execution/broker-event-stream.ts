@@ -39,7 +39,7 @@ function validEvent(e: BrokerEvent): string[] {
   if (!e.brokerId?.trim() || !e.accountId?.trim() || !e.eventId?.trim() || !e.provenanceId?.trim()) r.push("Broker event identity or provenance is missing");
   if (!Number.isSafeInteger(e.sequence) || e.sequence < 1) r.push("Broker event sequence is invalid");
   if (!e.authenticationVerified) r.push("Broker event authentication is not verified");
-  if (!Number.isFinite(e.occurredAt) || !Number.isFinite(e.receivedAt) || e.occurredAt <= 0 || e.receivedAt < e.occurredAt) r.push("Broker event timestamps are invalid");
+  if (!Number.isSafeInteger(e.occurredAt) || !Number.isSafeInteger(e.receivedAt) || e.occurredAt <= 0 || e.receivedAt < e.occurredAt) r.push("Broker event timestamps are invalid");
   const orderTypes:BrokerEventType[]=["ORDER_ACKNOWLEDGED","PARTIAL_FILL","FILL","CANCELLED","REJECTED"];
   if (orderTypes.includes(e.type) && (!e.clientOrderId?.trim() || !e.brokerOrderId?.trim() || !e.instrument?.trim())) r.push("Order event is missing order identity");
   if ((e.type==="PARTIAL_FILL" || e.type==="FILL") && (!Number.isFinite(e.quantity) || (e.quantity??0)<=0 || !Number.isFinite(e.price) || (e.price??0)<=0)) r.push("Fill quantity or price is invalid");
@@ -56,7 +56,7 @@ function validEvent(e: BrokerEvent): string[] {
   }
   if(e.type==="SPECIALIST_POSITION_RECONCILED"){
     const p=e.specialistPosition;
-    if(!p||!["FOREX","SPOT","CFD","FUTURE","PERPETUAL","OPTION","BOND"].includes(p.kind)||!p.instrument?.trim()||!p.venue?.trim()||!Number.isFinite(p.quantity)||p.quantity===0||!Number.isFinite(p.averagePrice)||p.averagePrice<=0||! /^[A-Z]{3}$/.test(p.quoteCurrency)||!Number.isFinite(p.observedAt)||p.observedAt>e.occurredAt)r.push("Specialist position evidence is incomplete or stale");
+    if(!p||!["FOREX","SPOT","CFD","FUTURE","PERPETUAL","OPTION","BOND"].includes(p.kind)||!p.instrument?.trim()||!p.venue?.trim()||!Number.isFinite(p.quantity)||p.quantity===0||!Number.isFinite(p.averagePrice)||p.averagePrice<=0||! /^[A-Z]{3}$/.test(p.quoteCurrency)||!Number.isSafeInteger(p.observedAt)||p.observedAt>e.occurredAt)r.push("Specialist position evidence is incomplete or stale");
     if(p&&p.kind==="FOREX"&&(!/^[A-Z]{3}$/.test(p.baseCurrency)||!/^[A-Z]{3}$/.test(p.quoteCurrency)||!Number.isFinite(p.unitsPerLot)||p.unitsPerLot<=0))r.push("Forex position contract specification is invalid");
     if(p&&p.kind==="SPOT"&&(!Number.isFinite(p.unitsPerContract)||p.unitsPerContract<=0))r.push("Spot position contract specification is invalid");
     if(p&&(p.kind==="CFD"||p.kind==="FUTURE"||p.kind==="PERPETUAL"||p.kind==="OPTION")&&(!Number.isFinite(p.contractMultiplier)||p.contractMultiplier<=0))r.push("Specialist contract multiplier is invalid");
@@ -66,7 +66,7 @@ function validEvent(e: BrokerEvent): string[] {
     if(p&&p.kind==="OPTION"&&(!["CALL","PUT"].includes(p.right)||!["EUROPEAN","AMERICAN"].includes(p.exercise)||!["CASH","PHYSICAL"].includes(p.settlement)||!Number.isFinite(p.strike)||p.strike<=0||!Number.isFinite(p.expiryAt)||p.expiryAt<=e.occurredAt))r.push("Option contract terms are invalid");
     if(p&&p.kind==="BOND"&&(!["ACT/360","ACT/365","30E/360"].includes(p.dayCount)||!Number.isFinite(p.faceValuePerUnit)||p.faceValuePerUnit<=0||!Number.isFinite(p.annualCouponRate)||p.annualCouponRate<0||!Number.isFinite(p.maturityAt)||p.maturityAt<=e.occurredAt))r.push("Bond contract terms are invalid");
   }
-  if(e.type==="MARGIN_REQUIREMENT_UPDATED"&&(!Number.isSafeInteger(e.initialMarginMinor)||!Number.isSafeInteger(e.maintenanceMarginMinor)|| (e.initialMarginMinor??-1)<(e.maintenanceMarginMinor??0)||(e.maintenanceMarginMinor??-1)<0||!e.venue?.trim()||!e.instrument?.trim()||!Number.isFinite(e.observedAt)||e.observedAt!>e.occurredAt||! /^[A-Z]{3}$/.test(e.currency??"")))r.push("Verified margin requirement update is incomplete");
+  if(e.type==="MARGIN_REQUIREMENT_UPDATED"&&(!Number.isSafeInteger(e.initialMarginMinor)||!Number.isSafeInteger(e.maintenanceMarginMinor)|| (e.initialMarginMinor??-1)<(e.maintenanceMarginMinor??0)||(e.maintenanceMarginMinor??-1)<0||!e.venue?.trim()||!e.instrument?.trim()||!Number.isSafeInteger(e.observedAt)||e.observedAt!>e.occurredAt||! /^[A-Z]{3}$/.test(e.currency??"")))r.push("Verified margin requirement update is incomplete");
   if (e.type==="CASH_ADJUSTED" && (!Number.isSafeInteger(e.feeMinor) || e.feeMinor===0)) r.push("Cash adjustment amount is invalid");
   if (!["ORDER_ACKNOWLEDGED","PARTIAL_FILL","FILL","CANCELLED","REJECTED","FEE_CHARGED","POSITION_ADJUSTED","CASH_ADJUSTED","SPECIALIST_SETTLEMENT","MARGIN_REQUIREMENT_UPDATED","SPECIALIST_POSITION_RECONCILED"].includes(e.type)) r.push("Unsupported broker event type");
   return r;
