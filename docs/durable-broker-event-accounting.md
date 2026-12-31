@@ -32,3 +32,11 @@ Both event families pass through the same account identity, authentication, prov
 Physical option delivery is not invented by the expiry calculator: the accounting event must carry an explicit asset delta supported by authenticated venue delivery evidence. Margin requirement evidence is not equivalent to a margin call, reserved cash or a broker balance movement.
 
 The durable adapter remains a SQL contract, not a live database connection. The migration's event-type constraint must be applied with the updated migration before deployment. Broker fill accounting still uses the existing linear same-currency position reducer; specialist cash settlement is connected, but specialist positions for inverse/quanto, options, futures and bonds still require product-specific position projection and broker reconciliation before being considered complete.
+
+## Specialist position reconciliation and currency precision
+
+`SPECIALIST_POSITION_RECONCILED` stores a broker-authenticated, venue-specific specialist position record in the same account projection. The record preserves product kind, signed quantity, quote currency, average price, observation time and the product's explicit contract terms (for example Forex lot units and both currencies, futures multiplier and expiry, perpetual funding interval, option right/strike/exercise/settlement/expiry, or bond face value/coupon/day-count/maturity). A newer event replaces only the same instrument at the same venue. It does not mutate the generic linear position reducer or create cash movements.
+
+Broker snapshot reconciliation can compare these specialist records, including contract evidence, instead of comparing only generic linear positions. Missing, extra or differing specialist records halt reconciliation. The reconciliation result still never authorises new exposure.
+
+`src/portfolio/currency-precision.ts` converts major-unit cashflows to integer minor units only when the caller supplies the currency's explicit minor-unit digit count and the amount is exactly representable. It rejects silent rounding and missing currency precision. This is not FX conversion; cross-currency conversion still requires the independently authenticated FX evidence and policy in the specialist accounting layer.
