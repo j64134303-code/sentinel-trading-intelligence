@@ -28,6 +28,10 @@ See [system acceptance matrix and competitive benchmark](docs/system-by-system-a
 
 See [market driver intelligence](docs/market-driver-intelligence.md) for the asset-specific drivers Sentinel is required to study, how those drivers transmit into prices, the evidence needed to assess them, and why sensitivities must be calibrated separately by instrument, horizon and market regime. The assessment engine is deliberately not a causal proof, trade signal or order authorisation.
 
+## Sentinel-owned live trading platform
+
+The long-term product requirement is to build Sentinel as its own trading platform and venue—not a wrapper whose execution depends on another broker or trading platform. Sentinel is to own its product rules, accounts, order protocol, matching engine, execution controls, risk guardian, ledger, user experience and operations. Read-only public/official/licensed data sources may inform Sentinel, but they do not control order execution. An internal match is not an external market trade: real liquidity, eligible participants, lawful settlement and jurisdiction-specific authorisation are separate prerequisites. Until those are satisfied, matching remains explicitly simulated and live order submission stays disabled. The zero-budget strategy prioritises open-source software and free public data without pretending that legal, security, settlement or operational requirements can all be free. See [Sentinel-owned live trading platform](docs/sentinel-owned-live-trading-platform.md).
+
 ## Broker adapter boundary
 
 The provider-neutral, versioned broker adapter contract is documented in [docs/broker-adapter-contract.md](docs/broker-adapter-contract.md). Adapters declare their actual transports, authentication methods, sequence semantics and capabilities. They expose read-only account/event/health methods and cannot submit orders. This is an integration contract only; no broker is connected.
