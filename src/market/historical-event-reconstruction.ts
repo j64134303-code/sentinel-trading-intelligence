@@ -55,7 +55,7 @@ export function reconstructHistoricalEvent(e:HistoricalEventReplay,p:HistoricalE
    x.assetClass!==e.assetClass||!["PRE_EVENT","RELEASE","POST_EVENT"].includes(x.phase)||
    !finite(x.observedAt)||!finite(x.availableAt)||x.observedAt>x.availableAt||x.availableAt>e.asOf||
    x.observedAt>e.asOf||e.asOf-x.observedAt>p.maximumAgeMs||!finite(x.bid)||!finite(x.ask)||x.bid<=0||x.ask<x.bid||
-   !Array.isArray(x.sourceGroups)||x.sourceGroups.some(g=>typeof g!=="string"||!g.trim())||
+   !Array.isArray(x.sourceGroups)||x.sourceGroups.some((g:string)=>typeof g!=="string"||!g.trim())||
    new Set(x.sourceGroups).size!==x.sourceGroups.length||x.sourceGroups.length<p.minimumIndependentSourceGroups||
    typeof x.vintageId!=="string"||!x.vintageId.trim())
    return empty(e,"REJECTED","An observation is duplicated, stale, future/unavailable, mismatched, malformed or weakly sourced");
@@ -63,7 +63,7 @@ export function reconstructHistoricalEvent(e:HistoricalEventReplay,p:HistoricalE
    return empty(e,"REJECTED","Observation phase contradicts its timestamp relative to the event");
   const spread=(x.ask-x.bid)/((x.ask+x.bid)/2)*10_000;
   if(spread>p.maximumSpreadBps)return empty(e,"REJECTED","Spread exceeds the configured integrity ceiling");
-  ids.add(x.id);x.sourceGroups.forEach(g=>groups.add(g));byPhase[x.phase].push(x);
+  ids.add(x.id);x.sourceGroups.forEach(g=>groups.add(g));byPhase[x.phase as ReconstructionPhase].push(x);
  }
  const phases:PhaseSummary[]=[];
  for(const phase of ["PRE_EVENT","RELEASE","POST_EVENT"] as const){
