@@ -52,10 +52,11 @@ export class SentinelPaperTradingService {
    return reject("Depth book identity or chronology does not match authenticated provider observation");
   const canonical=canonicalBook(book);
   let signed=false;
-  try { signed=await this.authenticator.verify({providerId:book.providerId,authMode:"SIGNED_MESSAGE",canonicalPayload:canonical,proof:messages.find(m=>m.providerId===book.providerId)?.authenticationProof ?? ""}); }
+  try { signed=await this.authenticator.verify({providerId:book.providerId,authMode:"SIGNED_MESSAGE",canonicalPayload:canonical,proof:book.authenticationProof}); }
   catch { return reject("Depth book signature verification failed"); }
   if (!signed) return reject("Depth book signature verification failed");
   const topBid=book.bids[0]?.price, topAsk=book.asks[0]?.price;
+  if (!Number.isFinite(topBid) || !Number.isFinite(topAsk)) return reject("Signed depth book has no valid top-of-book levels");
   const deviation=Math.max(Math.abs(topBid-bookQuote.bid)/bookQuote.mid*10_000,Math.abs(topAsk-bookQuote.ask)/bookQuote.mid*10_000);
   if (!Number.isFinite(deviation) || deviation>this.policy.maxBookQuoteDeviationBps)
    return reject("Signed depth book does not reconcile with authenticated quote");
