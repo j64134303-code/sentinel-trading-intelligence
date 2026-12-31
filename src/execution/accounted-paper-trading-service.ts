@@ -1,4 +1,4 @@
-import type { PaperAccountDecision,PaperAccountPolicy,PaperAccountState,PaperInstrumentSpec } from "./paper-account-ledger.ts";
+import type { PaperAccountDecision,PaperAccountPolicy,PaperInstrumentSpec } from "./paper-account-ledger.ts";
 import type { PaperExecutionResult,PaperIOCOrder } from "./paper-execution.ts";
 import type { PersonalPaperTradeRequest,PersonalPaperTradeResult } from "./personal-paper-trading-service.ts";
 import { SentinelPersonalPaperTradingService } from "./personal-paper-trading-service.ts";
@@ -23,8 +23,7 @@ export class SentinelAccountedPaperTradingService {
  constructor(personal:SentinelPersonalPaperTradingService,accounts:PaperAccountExecutionStore,instrument:PaperInstrumentSpec,accountPolicy:PaperAccountPolicy){
   this.personal=personal;this.accounts=accounts;this.instrument=instrument;this.accountPolicy=accountPolicy;
  }
- async evaluate(request:PersonalPaperTradeRequest,account:PaperAccountState):Promise<AccountedPaperTradeResult>{
-  if(account.accountId!==request.proposal.accountId)return {status:"TRADE_NOT_PAPER_EXECUTED",personal:null,account:null,reasons:["Paper account does not match authorized proposal account"]};
+ async evaluate(request:PersonalPaperTradeRequest):Promise<AccountedPaperTradeResult>{
   const personal=await this.personal.evaluate(request);
   if(personal.status!=="PAPER_EVALUATED"||!personal.paper.execution||
    !["EXECUTED","NO_FILL","PARTIAL_FILL","DUPLICATE"].includes(personal.paper.status))
