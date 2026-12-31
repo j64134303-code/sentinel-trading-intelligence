@@ -63,7 +63,7 @@ export function reconstructHistoricalEvent(e:HistoricalEventReplay,p:HistoricalE
    return empty(e,"REJECTED","Observation phase contradicts its timestamp relative to the event");
   const spread=(x.ask-x.bid)/((x.ask+x.bid)/2)*10_000;
   if(spread>p.maximumSpreadBps)return empty(e,"REJECTED","Spread exceeds the configured integrity ceiling");
-  ids.add(x.id);x.sourceGroups.forEach(g=>groups.add(g));byPhase[x.phase as ReconstructionPhase].push(x);
+  ids.add(x.id);x.sourceGroups.forEach((g:string)=>groups.add(g));byPhase[x.phase as ReconstructionPhase].push(x);
  }
  const phases:PhaseSummary[]=[];
  for(const phase of ["PRE_EVENT","RELEASE","POST_EVENT"] as const){
