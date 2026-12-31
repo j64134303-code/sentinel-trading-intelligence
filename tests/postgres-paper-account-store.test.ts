@@ -84,9 +84,9 @@ test("account recovery verifies complete ordered immutable history",async()=>{
  await store.apply("db-account",order,result,instrument,policy,10000);
  const p=db.events[0] as readonly unknown[];
  const event:PaperAccountHistoryEvent={
-  account_id:String(p[0]),account_sequence:Number(p[1]),order_id:String(p[2]),result_fingerprint:String(p[3]),
-  order_payload:p[4] as PaperIOCOrder,execution_result:p[5] as PaperExecutionResult,
-  instrument_payload:p[6] as typeof instrument,state_after:p[7] as PaperAccountState
+  account_id:String(p[0]),account_sequence:Number(p[1]),order_id:String(p[2]),result_fingerprint:String(p[3]),state_fingerprint:String(p[4]),
+  order_payload:p[5] as PaperIOCOrder,execution_result:p[6] as PaperExecutionResult,
+  instrument_payload:p[7] as typeof instrument,state_after:p[8] as PaperAccountState
  };
  const current=await store.get("db-account");
  const valid=verifyPaperAccountHistory(opening,current,[event]);
@@ -95,6 +95,8 @@ test("account recovery verifies complete ordered immutable history",async()=>{
  assert.equal(missing.valid,false);
  const tampered=verifyPaperAccountHistory(opening,current,[{...event,result_fingerprint:"0".repeat(64)}]);
  assert.equal(tampered.valid,false);
+ const alteredState=verifyPaperAccountHistory(opening,current,[{...event,state_after:{...event.state_after,sequence:7}}]);
+ assert.equal(alteredState.valid,false);
  const reordered=verifyPaperAccountHistory(opening,current,[{...event,account_sequence:2}]);
  assert.equal(reordered.valid,false);
 });
