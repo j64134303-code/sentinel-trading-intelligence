@@ -13,3 +13,12 @@ test("partial fill mismatch halts rather than assuming order is unchanged",()=>{
 test("unknown order exposure remains a hard blocker",()=>{const r=reconcileBrokerSnapshot({...expected,unknownOrderExposureMinor:5000},snapshot,1300);assert.equal(r.status,"HALT");assert.ok(r.reasons.some(x=>x.includes("Unknown order outcome")));});
 test("duplicate or malformed records halt",()=>{const duplicate={...snapshot,positions:[...snapshot.positions,...snapshot.positions]};assert.equal(reconcileBrokerSnapshot(expected,duplicate,1300).status,"HALT");assert.equal(reconcileBrokerSnapshot(expected,{...snapshot,equityMinor:Number.NaN},1300).status,"HALT");});
 test("invalid snapshot input fails closed",()=>{assert.equal(reconcileBrokerSnapshot(expected,null as never,1300).status,"HALT");});
+
+test("specialist positions must reconcile on instrument, venue and full contract evidence",()=>{
+ const p={kind:"FOREX",instrument:"EURUSD",quantity:2,quoteCurrency:"USD",averagePrice:1.08,venue:"FX-VENUE",observedAt:1050,contract:{unitsPerLot:100000,baseCurrency:"EUR"}};
+ const e={...expected,specialistPositions:[p]};
+ const s={...snapshot,specialistPositions:[p]};
+ assert.equal(reconcileBrokerSnapshot(e,s,1300).status,"RECONCILED");
+ assert.equal(reconcileBrokerSnapshot(e,{...s,specialistPositions:[{...p,quantity:3}]},1300).status,"HALT");
+ assert.equal(reconcileBrokerSnapshot(e,{...s,specialistPositions:[]},1300).status,"HALT");
+});
