@@ -28,7 +28,7 @@ const base = {
   evaluatedAt: now,
   now,
   maxStateAgeMs: 2_000
-};
+} as const;
 
 test("guard remains fail-closed even when all preconditions pass; no live gateway is enabled", () => {
   const result = evaluateOrderSafetyGate(base);
