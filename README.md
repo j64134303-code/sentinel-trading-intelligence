@@ -204,3 +204,8 @@ Sentinel now validates authenticated broker event streams for acknowledgements, 
 ### Broker event accounting projection
 
 A deterministic broker-event accounting reducer now projects accepted acknowledgements, partial/full fills, cancellations, rejections, fees and referenced cash adjustments into internal order, fill, position, realised-P&L and currency-cash records. Exact replay is idempotent; conflicting replay, unknown orders, overfills, invalid transitions, currency mismatches and unsupported position adjustments halt the projection. This is a pure in-memory projection and is not yet wired to the transactional PostgreSQL event store or any live broker. Initial position arithmetic is limited to linear same-currency instruments; contract multipliers, FX conversion, inverse contracts, options, futures settlement, corporate actions and venue-specific netting require specialist adapters. See [broker event accounting](docs/broker-event-accounting.md).
+
+
+### Durable broker event accounting boundary
+
+A PostgreSQL transaction adapter now coordinates the raw append-only broker event, per-account stream cursor and accounting projection in one commit. It locks the cursor, verifies event ordering and replay fingerprints, then writes the event and projection atomically; a failed write must roll back the transaction. Migration 003 adds the per-account projection row. This adapter is covered by mock-transaction tests but is not yet connected to a deployed database or live broker. See [durable broker event accounting](docs/durable-broker-event-accounting.md).
