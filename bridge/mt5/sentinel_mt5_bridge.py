@@ -14,6 +14,8 @@ from urllib.parse import parse_qs, urlparse
 
 SYMBOL_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
 ACCOUNT_MODES = {0: "DEMO", 1: "CONTEST", 2: "REAL"}
+TIMEFRAME_NAMES = ("M1", "M2", "M3", "M4", "M5", "M6", "M10", "M12", "M15", "M20", "M30", "H1", "H2", "H3", "H4", "H6", "H8", "H12", "D1", "W1", "MN1")
+MAX_CANDLES = 2000
 
 
 def build_server(mt5, token: str, host: str = "127.0.0.1", port: int = 8765):
@@ -104,8 +106,50 @@ def build_server(mt5, token: str, host: str = "127.0.0.1", port: int = 8765):
                 self._send(200, values)
                 return
 
+            if parsed.path == "/candles":
+                query = parse_qs(parsed.query, strict_parsing=False)
+                symbols = query.get("symbol", [])
+                timeframes = query.get("timeframe", [])
+                counts = query.get("count", [])
+                if (len(symbols) != 1 or not SYMBOL_RE.fullmatch(symbols[0])
+                    or len(timeframes) != 1 or timeframes[0] not in TIMEFRAME_NAMES
+                    or len(counts) != 1 or not counts[0].isdigit()):
+                    self._send(400, {"error": "invalid_candle_request"})
+                    return
+                count = int(counts[0])
+                if count < 30 or count > MAX_CANDLES:
+                    self._send(400, {"error": "invalid_candle_count"})
+                    return
+                symbol, timeframe = symbols[0], timeframes[0]
+                constant = getattr(mt5, "TIMEFRAME_" + timeframe, None)
+                if constant is None:
+                    self._send(503, {"error": "timeframe_unavailable"})
+                    return
+                rates = mt5.copy_rates_from_pos(symbol, constant, 0, count)
+                if rates is None or len(rates) < 30:
+                    self._send(503, {"error": "candles_unavailable"})
+                    return
+                candles = []
+                previous_time = 0
+                for rate in rates:
+                    stamp = int(rate["time"])
+                    values = [float(rate[key]) for key in ("open", "high", "low", "close")]
+                    open_price, high, low, close = values
+                    volume = int(rate["tick_volume"])
+                    if (stamp <= previous_time or stamp <= 0 or not all(map(lambda x: x > 0 and x < float("inf"), values))
+                        or high < max(open_price, close, low) or low > min(open_price, close, high)
+                        or volume < 0):
+                        self._send(503, {"error": "invalid_candle_data"})
+                        return
+                    previous_time = stamp
+                    candles.append({"time": stamp, "open": open_price, "high": high,
+                                    "low": low, "close": close, "volume": volume})
+                candles.reverse()
+                self._send(200, {"symbol": symbol, "timeframe": timeframe, "candles": candles})
+                return
+
             if parsed.path == "/tick":
-                query = parse_qs(parsed.query, strict_parsing=True)
+                query = parse_qs(parsed.query, strict_parsing=False)
                 symbols = query.get("symbol", [])
                 if len(symbols) != 1 or not SYMBOL_RE.fullmatch(symbols[0]):
                     self._send(400, {"error": "invalid_symbol"})
