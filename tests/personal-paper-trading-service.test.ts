@@ -4,6 +4,7 @@ import {AuthenticatedMarketFeedIntake,type FeedProviderRegistration,type Authent
 import {SentinelPaperTradingService,type PaperJournal,type PaperTradingPolicy} from "../src/execution/paper-trading-service.ts";
 import {SentinelPersonalPaperTradingService,type PersonalPaperTradeRequest} from "../src/execution/personal-paper-trading-service.ts";
 import {fingerprintTradeProposal,type TradeProposal,type TradeApproval,type TradingAuthorityPolicy} from "../src/execution/trading-authority.ts";
+import type { TradeRiskContext } from "../src/execution/risk-backed-trading-authority.ts";
 import type {PaperBookSnapshot,PaperIOCOrder} from "../src/execution/paper-execution.ts";
 
 const now=10_000;
@@ -19,14 +20,14 @@ const quotes=():AuthenticatedMarketMessage[]=>[
 ];
 const depth=():PaperBookSnapshot=>({snapshotId:"depth-1",providerId:"feed-a",providerGroup:"vendor-a",symbol:"EURUSD",eventAt:9000,receivedAt:9500,sequence:7,authenticationProof:"signed",bids:[{price:99.9,quantity:10}],asks:[{price:100.1,quantity:5}]});
 const order=(o:Partial<PaperIOCOrder>={}):PaperIOCOrder=>({orderId:proposal.proposalId,strategyId:proposal.strategyId,symbol:proposal.symbol,side:proposal.side,quantity:proposal.quantity,limitPrice:proposal.entryPrice,submittedAt:proposal.createdAt,arrivalAt:9700,...o});
-const policy:PaperTradingPolicy={quotePolicy:{maxAgeMs:5000,maxFutureSkewMs:500,maxCrossSourceSkewMs:1500,maxDeviationBps:8,minimumIndependentGroups:2},executionPolicy:{maxBookAgeMs:2000,maxFutureSkewMs:100,maximumLevels:5,adverseSlippageBps:2,commissionBps:1},maxBookQuoteDeviationBps:1};
+const riskContext:TradeRiskContext={account:{equity:10_000,freeMargin:9_000,dailyDrawdownPct:0.5,aggregateOpenRiskPct:0.2,openPositions:0,proposedRiskPct:0.5},snapshot:{symbol:"EURUSD",observedAt:9_900,candles:[],sources:[],spreadBps:2,eventRisk:0.1}};\nconst policy:PaperTradingPolicy={quotePolicy:{maxAgeMs:5000,maxFutureSkewMs:500,maxCrossSourceSkewMs:1500,maxDeviationBps:8,minimumIndependentGroups:2},executionPolicy:{maxBookAgeMs:2000,maxFutureSkewMs:100,maximumLevels:5,adverseSlippageBps:2,commissionBps:1},maxBookQuoteDeviationBps:1};
 function setup(journal:PaperJournal={record:async()=> "RECORDED"}) {
  const auth:FeedAuthenticator={verify:async x=>x.proof==="signed"};
  const intake=new AuthenticatedMarketFeedIntake(auth,{quotePolicy:policy.quotePolicy,maxClockSkewMs:500,maxReceiveLatencyMs:1000,maxMessagesPerMinute:20,maxConsecutiveAuthFailures:3},registrations);
  const paper=new SentinelPaperTradingService(intake,auth,journal,policy);
  return new SentinelPersonalPaperTradingService(paper);
 }
-const request=(o:Partial<PersonalPaperTradeRequest>={}):PersonalPaperTradeRequest=>({proposal,authorityPolicy:authority(),order:order(),quotes:quotes(),depth:depth(),now,...o});
+const request=(o:Partial<PersonalPaperTradeRequest>={}):PersonalPaperTradeRequest=>({proposal,authorityPolicy:authority(),riskContext,order:order(),quotes:quotes(),depth:depth(),now,...o});
 
 test("automatic mode passes a matching proposal through authenticated paper execution",async()=>{
  const r=await setup().evaluate(request());assert.equal(r.status,"PAPER_EVALUATED");
@@ -66,5 +67,21 @@ test("paper journal failure is surfaced and never reported as recorded",async()=
 test("authority remains fail-closed when risk or account state is unsafe",async()=>{
  for(const change of [{riskGuardianPassed:false},{accountReconciled:false},{marketDataFresh:false},{currentDailyDrawdownPct:3}]){
   const r=await setup().evaluate(request({authorityPolicy:authority(change)}));assert.equal(r.status,"AUTHORITY_BLOCKED");
+ }
+});
+
+test("risk guardian is computed from account and market evidence, not a caller boolean",async()=>{
+ const forged=await setup().evaluate(request({authorityPolicy:authority({riskGuardianPassed:true}),riskContext:{...riskContext,account:{...riskContext.account,proposedRiskPct:2}}}));
+ assert.equal(forged.status,"AUTHORITY_BLOCKED");
+ if(forged.status==="AUTHORITY_BLOCKED")assert.match(forged.reasons.join(" "),/per-trade limit/i);
+});
+test("risk context blocks stale, future and wrong-symbol snapshots",async()=>{
+ for(const snapshot of [
+  {...riskContext.snapshot,observedAt:1},
+  {...riskContext.snapshot,observedAt:now+1},
+  {...riskContext.snapshot,symbol:"GBPUSD"}
+ ]){
+  const r=await setup().evaluate(request({riskContext:{...riskContext,snapshot}}));
+  assert.equal(r.status,"AUTHORITY_BLOCKED");
  }
 });
