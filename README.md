@@ -224,3 +224,8 @@ A separate fail-closed ledger now records authenticated cash movements and indep
 ### Specialist instrument accounting
 
 A product-aware accounting layer now separates Forex lot/base-unit exposure, spot cash principal, CFD settlement, futures daily-variation economics, linear perpetual funding, option exercise/volatility evidence, and bond clean/dirty-price requirements. Fresh authenticated marks, itemised costs and independent FX conversions are required; unsupported models remain INCOMPLETE or HALT rather than being forced through generic arithmetic. The module is tested and documented in `docs/specialist-instrument-accounting.md`. It is not connected to a live broker, pricing provider or durable accounting database; options and bonds intentionally remain incomplete until their specialist evidence engines exist, and margin is not inferred.
+
+
+### Specialist settlement and valuation primitives
+
+Additional instrument-specific primitives calculate bond accrued coupon and dirty price under explicit ACT/360, ACT/365 or 30E/360 conventions; option intrinsic settlement only after expiry with cash versus physical delivery distinguished; futures daily variation cash from authenticated settlement marks; and validation of fresh authenticated venue margin requirements. They deliberately do not claim pre-expiry option fair value, complex bond pricing, independent margin calculation or delivery execution. See `docs/specialist-settlement.md`. These functions are not yet wired into the durable broker ledger or connected to live venue data; execution remains disabled.
