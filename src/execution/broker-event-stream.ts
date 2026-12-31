@@ -16,7 +16,8 @@ export interface BrokerEvent {
   settlementKind?:"FOREX_TRADE"|"SPOT_TRADE"|"CFD_CASH"|"FUTURES_VARIATION"|"PERPETUAL_FUNDING"|"OPTION_EXPIRY_CASH"|"OPTION_PHYSICAL_DELIVERY"|"BOND_COUPON"|"BOND_MATURITY"|"BORROW"|"FINANCING"|"TAX"|"CORPORATE_ACTION";
   cashFlows?:readonly {currency:string;amountMinor:number}[];
   assetDelta?:{instrument:string;quantity:number};
-  initialMarginMinor?:number;maintenanceMarginMinor?:number;venue?:string;observedAt?:number;\n  specialistPosition?:SpecialistPositionEvidence;
+  initialMarginMinor?:number;maintenanceMarginMinor?:number;venue?:string;observedAt?:number;
+  specialistPosition?:SpecialistPositionEvidence;
   authenticationVerified: boolean; provenanceId: string;
 }
 export interface BrokerEventStreamState {
