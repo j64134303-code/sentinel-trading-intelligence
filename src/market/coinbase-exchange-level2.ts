@@ -34,7 +34,7 @@ function timestamp(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 function levels(value: unknown): Map<number, number> | null {
-  if (!Array.isArray(value) || value.length === 0) return null;
+  if (!Array.isArray(value) || value.length === 0 || value.length > 10_000) return null;
   const result = new Map<number, number>();
   for (const tuple of value) {
     if (!Array.isArray(tuple) || tuple.length !== 2 ||
@@ -167,6 +167,7 @@ export class CoinbaseExchangeLevel2Book {
         if (quantity === 0) side.delete(price);
         else side.set(price, quantity);
       }
+      if (nextBids.size > 10_000 || nextAsks.size > 10_000) return this.haltResult("L2 update exceeded the maximum tracked depth");
       if (!validBook(nextBids, nextAsks)) return this.haltResult("L2 update produced an empty or crossed order book");
       this.bids = nextBids;
       this.asks = nextAsks;
