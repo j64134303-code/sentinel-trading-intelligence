@@ -37,7 +37,8 @@ function decodeState(value:unknown):AccountingState {
  * projection. The supplied driver must provide a real transaction with rollback.
  */
 export class PostgresBrokerAccountingStore {
-  constructor(private readonly db:BrokerAccountingSqlDatabase){}
+  private readonly db:BrokerAccountingSqlDatabase;
+  constructor(db:BrokerAccountingSqlDatabase){this.db=db;}
   async apply(event:BrokerEvent,initialState:AccountingState,now:number,maxEventAgeMs:number):Promise<AccountingDecision>{
     return this.db.transaction(async tx=>{
       const cursorResult=await tx.query<CursorRow>(
