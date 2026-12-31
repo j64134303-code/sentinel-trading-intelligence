@@ -29,6 +29,7 @@ export type Opportunity =
   | {
       decision: "WATCH" | "BUY" | "SELL";
       instrument: string;
+      side: "BUY" | "SELL";
       entry: number;
       stopLoss: number;
       takeProfit: number;
@@ -131,12 +132,13 @@ export function scanOpportunity(
     direction === "BUY" ? "9-period EMA is above 21-period EMA" : "9-period EMA is below 21-period EMA",
     direction === "BUY" ? "Latest close confirms a five-candle high breakout" : "Latest close confirms a five-candle low breakout",
     "Spread and quote freshness are within configured limits",
-    `Stop distance is 1.5 ATR; target is ${cfg.targetRiskMultiple}R`
+    `Stop distance is ${cfg.stopAtrMultiple} ATR; target is ${cfg.targetRiskMultiple}R`
   ];
   const heuristicScore = Math.min(95, 55 + (spreadBps <= cfg.maxSpreadBps / 2 ? 10 : 0) + (Math.abs(fast-slow) / volatility > 0.5 ? 10 : 0) + 10);
   return {
     decision: "WATCH",
     instrument: quote.instrument,
+    side: direction,
     entry,
     stopLoss,
     takeProfit,
