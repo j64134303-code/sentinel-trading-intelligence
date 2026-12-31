@@ -253,3 +253,8 @@ Production integration foundations now include raw-body HMAC broker webhook auth
 ### Historical event reconstruction
 
 Point-in-time replay of what a specific instrument showed before, during and after an event, including median price moves and spread changes. Missing phases and unavailable historical observations are never invented. See [historical event reconstruction](docs/historical-event-reconstruction.md). The replay is descriptive, not causal proof or a trading signal.
+
+
+### Cross-market event transmission
+
+Sentinel can compare the same event across multiple instruments using each market's own calibrated factor exposures, report estimated contributions and unexplained residuals, and flag divergent reactions rather than forcing a single narrative. See [cross-market transmission](docs/cross-market-transmission.md). This is evidence-led attribution, not causal proof or a next-move prediction.
