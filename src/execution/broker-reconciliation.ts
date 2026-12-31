@@ -1,6 +1,6 @@
 export interface BrokerPosition { instrument: string; quantity: number; side: "LONG" | "SHORT"; averagePrice: number; currency: string; }
 export interface BrokerOrder { clientOrderId: string; brokerOrderId: string; instrument: string; status: "OPEN" | "PARTIALLY_FILLED" | "FILLED" | "CANCELLED" | "REJECTED"; requestedQuantity: number; filledQuantity: number; }
-export interface BrokerSpecialistPosition {kind:string;instrument:string;quantity:number;quoteCurrency:string;averagePrice:number;venue:string;observedAt:number;contract:Readonly<Record<string,string|number>>;}
+export interface BrokerSpecialistPosition {kind:string;instrument:string;quantity:number;quoteCurrency:string;averagePrice:number;venue:string;observedAt:number;contract:Readonly<Record<string,string|number>>;sourceEventId?:string;}
 export interface BrokerAccountSnapshot {
   brokerId: string; accountId: string; snapshotId: string; sequence: number;
   observedAt: number; receivedAt: number; currency: string; cashMinor: number;
