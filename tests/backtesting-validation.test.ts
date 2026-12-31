@@ -62,3 +62,10 @@ test("parameter sensitivity rejects duplicate case identifiers", () => {
     bars,[{id:"same",parameters:1},{id:"same",parameters:2}],() => () => null,config
   ));
 });
+
+test("rejects overlapping held-out folds",()=>{
+  assert.throws(()=>runWalkForwardValidation(bars,()=>strategy,config,{
+    trainingBars:10,testBars:8,stepBars:4,minimumTradesPerFold:0,minimumFolds:2,
+    minimumProfitableFoldPct:0,maximumMedianDrawdownPct:100
+  }),/stepBars must be at least testBars/);
+});
