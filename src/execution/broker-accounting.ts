@@ -155,7 +155,7 @@ export function applyAcceptedBrokerEvent(state:AccountingState,event:BrokerEvent
       if(event.assetDelta&&(!event.assetDelta.instrument?.trim()||!validNumber(event.assetDelta.quantity)||event.assetDelta.quantity===0))return halt(state,["Specialist settlement asset delivery is invalid"]);
       if(event.settlementKind==="OPTION_PHYSICAL_DELIVERY"&&!event.assetDelta)return halt(state,["Physical option delivery lacks explicit asset delivery evidence"]);
       for(const leg of legs)cash=setCash(cash,leg.currency,leg.amountMinor);
-      specialistSettlements.push({eventId:event.eventId,kind:event.settlementKind,cashFlows:legs.map(x=>({...x})),...(event.assetDelta?{assetDelta:{...event.assetDelta}}:{}),occurredAt:event.occurredAt});
+      specialistSettlements.push({eventId:event.eventId,kind:event.settlementKind!,cashFlows:legs.map(x=>({...x})),...(event.assetDelta?{assetDelta:{...event.assetDelta}}:{}),occurredAt:event.occurredAt});
     } else if(event.type==="SPECIALIST_POSITION_RECONCILED"){
       const p=event.specialistPosition;
       if(!p||!["FOREX","SPOT","CFD","FUTURE","PERPETUAL","OPTION","BOND"].includes(p.kind)||!p.instrument?.trim()||!p.venue?.trim()||!validNumber(p.quantity)||p.quantity===0||!validNumber(p.averagePrice)||p.averagePrice<=0||!/^[A-Z]{3}$/.test(p.quoteCurrency)||!Number.isFinite(p.observedAt)||p.observedAt>event.occurredAt)return halt(state,["Specialist position evidence is invalid"]);
@@ -172,7 +172,7 @@ export function applyAcceptedBrokerEvent(state:AccountingState,event:BrokerEvent
     } else if(event.type==="MARGIN_REQUIREMENT_UPDATED"){
       if(!event.instrument?.trim()||!event.venue?.trim()||!/^[A-Z]{3}$/.test(event.currency??"")||!Number.isSafeInteger(event.initialMarginMinor)||!Number.isSafeInteger(event.maintenanceMarginMinor)||event.initialMarginMinor!<event.maintenanceMarginMinor!||event.maintenanceMarginMinor!<0||!Number.isFinite(event.observedAt)||event.observedAt!>event.occurredAt)return halt(state,["Margin requirement update is invalid"]);
       marginRequirements=marginRequirements.filter(x=>!(x.instrument===event.instrument&&x.venue===event.venue));
-      marginRequirements.push({instrument:event.instrument,venue:event.venue,currency:event.currency,initialMarginMinor:event.initialMarginMinor!,maintenanceMarginMinor:event.maintenanceMarginMinor!,observedAt:event.observedAt!,sourceEventId:event.eventId});
+      marginRequirements.push({instrument:event.instrument,venue:event.venue!,currency:event.currency!,initialMarginMinor:event.initialMarginMinor!,maintenanceMarginMinor:event.maintenanceMarginMinor!,observedAt:event.observedAt!,sourceEventId:event.eventId});
     } else if (event.type==="POSITION_ADJUSTED") {
       return halt(state,["Position adjustments require a corporate-action or venue-specific adapter"]);
     } else return halt(state,["Unsupported broker event type"]);
