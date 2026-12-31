@@ -47,6 +47,8 @@ export interface AccountingState {
   appliedEventIds: Readonly<Record<string,string>>;
   halted: boolean;
   haltReasons: readonly string[];
+  specialistSettlements?:readonly {eventId:string;kind:string;cashFlows:readonly {currency:string;amountMinor:number}[];assetDelta?:{instrument:string;quantity:number};occurredAt:number}[];
+  marginRequirements?:readonly {instrument:string;venue:string;currency:string;initialMarginMinor:number;maintenanceMarginMinor:number;observedAt:number;sourceEventId:string}[];
 }
 export interface AccountingDecision {
   accepted: boolean;
@@ -92,6 +94,8 @@ export function applyAcceptedBrokerEvent(state:AccountingState,event:BrokerEvent
   let cash=[...state.cash];
   let fees=[...state.fees];
   let realisedPnl=[...state.realisedPnl];
+  let specialistSettlements=[...(state.specialistSettlements??[])];
+  let marginRequirements=[...(state.marginRequirements??[])];
   try {
     if (event.type==="ORDER_ACKNOWLEDGED" || event.type==="PARTIAL_FILL" || event.type==="FILL" || event.type==="CANCELLED" || event.type==="REJECTED" || event.type==="FEE_CHARGED") {
       const id=event.clientOrderId??"";
@@ -143,11 +147,22 @@ export function applyAcceptedBrokerEvent(state:AccountingState,event:BrokerEvent
     } else if (event.type==="CASH_ADJUSTED") {
       if (!event.adjustmentReference?.trim() || !Number.isSafeInteger(event.feeMinor) || !event.currency?.trim()) return halt(state,["Cash adjustment is incomplete"]);
       cash=setCash(cash,event.currency!,event.feeMinor!);
+    } else if(event.type==="SPECIALIST_SETTLEMENT"){
+      const legs=event.cashFlows??[];
+      if(!event.settlementKind||legs.length===0||legs.some(x=>! /^[A-Z]{3}$/.test(x.currency)||!Number.isSafeInteger(x.amountMinor)))return halt(state,["Specialist settlement legs are invalid"]);
+      if(event.assetDelta&&(!event.assetDelta.instrument?.trim()||!validNumber(event.assetDelta.quantity)||event.assetDelta.quantity===0))return halt(state,["Specialist settlement asset delivery is invalid"]);
+      if(event.settlementKind==="OPTION_PHYSICAL_DELIVERY"&&!event.assetDelta)return halt(state,["Physical option delivery lacks explicit asset delivery evidence"]);
+      for(const leg of legs)cash=setCash(cash,leg.currency,leg.amountMinor);
+      specialistSettlements.push({eventId:event.eventId,kind:event.settlementKind,cashFlows:legs.map(x=>({...x})),...(event.assetDelta?{assetDelta:{...event.assetDelta}}:{}),occurredAt:event.occurredAt});
+    } else if(event.type==="MARGIN_REQUIREMENT_UPDATED"){
+      if(!event.instrument?.trim()||!event.venue?.trim()||!event.currency?.trim()||!Number.isSafeInteger(event.initialMarginMinor)||!Number.isSafeInteger(event.maintenanceMarginMinor)||event.initialMarginMinor!<event.maintenanceMarginMinor!||event.maintenanceMarginMinor!<0||!Number.isFinite(event.observedAt)||event.observedAt!>event.occurredAt)return halt(state,["Margin requirement update is invalid"]);
+      marginRequirements=marginRequirements.filter(x=>!(x.instrument===event.instrument&&x.venue===event.venue));
+      marginRequirements.push({instrument:event.instrument,venue:event.venue,currency:event.currency,initialMarginMinor:event.initialMarginMinor!,maintenanceMarginMinor:event.maintenanceMarginMinor!,observedAt:event.observedAt!,sourceEventId:event.eventId});
     } else if (event.type==="POSITION_ADJUSTED") {
       return halt(state,["Position adjustments require a corporate-action or venue-specific adapter"]);
     } else return halt(state,["Unsupported broker event type"]);
   } catch (error) {
     return halt(state,[error instanceof Error?error.message:"Accounting projection failed"]);
   }
-  return {accepted:true,duplicate:false,state:{...state,lastSequence:event.sequence,orders,fills,positions,cash,fees,realisedPnl,appliedEventIds:{...state.appliedEventIds,[event.eventId]:fingerprint}},reasons:[]};
+  return {accepted:true,duplicate:false,state:{...state,lastSequence:event.sequence,orders,fills,positions,cash,fees,realisedPnl,specialistSettlements,marginRequirements,appliedEventIds:{...state.appliedEventIds,[event.eventId]:fingerprint}},reasons:[]};
 }
