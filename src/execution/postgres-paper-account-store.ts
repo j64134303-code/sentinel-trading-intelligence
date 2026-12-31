@@ -12,7 +12,8 @@ function canonical(value:unknown):string {
 function hash(value:unknown):string{return createHash("sha256").update(canonical(value)).digest("hex");}
 type AccountRow={account_id:string;account_sequence:number|string;account_state:PaperAccountState};
 export class PostgresPaperAccountStore {
- constructor(private readonly database:PaperJournalSqlDatabase){ }
+ private readonly database:PaperJournalSqlDatabase;
+ constructor(database:PaperJournalSqlDatabase){ this.database=database; }
  async create(accountId:string,currency:string,openingCash:readonly PaperCashBalance[]):Promise<PaperAccountState>{
   const state=createPaperAccountState(accountId,currency,openingCash);
   await this.database.transaction(async tx=>{
