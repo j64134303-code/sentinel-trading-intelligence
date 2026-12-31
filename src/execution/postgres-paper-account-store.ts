@@ -41,7 +41,10 @@ export class PostgresPaperAccountStore {
    const decision=applyPaperExecutionToAccount(state,order,result,instrument,policy,now);
    if(decision.duplicate)return decision;
    if(!decision.accepted){
-    if(decision.state.halted)await tx.query("UPDATE sentinel_paper_accounts SET account_state=$2::jsonb,halted=TRUE,updated_at=now() WHERE account_id=$1",[accountId,JSON.stringify(decision.state)]);
+    if(decision.state.halted){
+     const halted=await tx.query("UPDATE sentinel_paper_accounts SET account_state=$2::jsonb,halted=TRUE,updated_at=now() WHERE account_id=$1",[accountId,JSON.stringify(decision.state)]);
+     if(halted.rowCount!==1)throw new Error("Paper account halt state could not be persisted; transaction rolled back");
+    }
     return decision;
    }
    const fingerprint=hash({order,result,instrument});
