@@ -1,4 +1,12 @@
-export type BrokerEventType = "ORDER_ACKNOWLEDGED" | "PARTIAL_FILL" | "FILL" | "CANCELLED" | "REJECTED" | "FEE_CHARGED" | "POSITION_ADJUSTED" | "CASH_ADJUSTED" | "SPECIALIST_SETTLEMENT" | "MARGIN_REQUIREMENT_UPDATED";
+export type BrokerEventType = "ORDER_ACKNOWLEDGED" | "PARTIAL_FILL" | "FILL" | "CANCELLED" | "REJECTED" | "FEE_CHARGED" | "POSITION_ADJUSTED" | "CASH_ADJUSTED" | "SPECIALIST_SETTLEMENT" | "MARGIN_REQUIREMENT_UPDATED" | "SPECIALIST_POSITION_RECONCILED";
+export type SpecialistPositionEvidence =
+ | {kind:"FOREX";instrument:string;quantity:number;unitsPerLot:number;baseCurrency:string;quoteCurrency:string;averagePrice:number;venue:string;observedAt:number}
+ | {kind:"SPOT";instrument:string;quantity:number;unitsPerContract:number;quoteCurrency:string;averagePrice:number;venue:string;observedAt:number}
+ | {kind:"CFD";instrument:string;quantity:number;unitsPerContract:number;contractMultiplier:number;quoteCurrency:string;averagePrice:number;venue:string;observedAt:number}
+ | {kind:"FUTURE";instrument:string;quantity:number;contractMultiplier:number;quoteCurrency:string;averagePrice:number;venue:string;observedAt:number;expiryAt:number}
+ | {kind:"PERPETUAL";instrument:string;quantity:number;contractMultiplier:number;quoteCurrency:string;averagePrice:number;venue:string;observedAt:number;fundingIntervalMs:number}
+ | {kind:"OPTION";instrument:string;quantity:number;contractMultiplier:number;quoteCurrency:string;averagePrice:number;venue:string;observedAt:number;right:"CALL"|"PUT";exercise:"EUROPEAN"|"AMERICAN";settlement:"CASH"|"PHYSICAL";strike:number;expiryAt:number}
+ | {kind:"BOND";instrument:string;quantity:number;quoteCurrency:string;averagePrice:number;venue:string;observedAt:number;faceValuePerUnit:number;annualCouponRate:number;maturityAt:number;dayCount:"ACT/360"|"ACT/365"|"30E/360"};
 export interface BrokerEvent {
   brokerId: string; accountId: string; eventId: string; sequence: number;
   type: BrokerEventType; occurredAt: number; receivedAt: number;
@@ -8,7 +16,7 @@ export interface BrokerEvent {
   settlementKind?:"FOREX_TRADE"|"SPOT_TRADE"|"CFD_CASH"|"FUTURES_VARIATION"|"PERPETUAL_FUNDING"|"OPTION_EXPIRY_CASH"|"OPTION_PHYSICAL_DELIVERY"|"BOND_COUPON"|"BOND_MATURITY"|"BORROW"|"FINANCING"|"TAX"|"CORPORATE_ACTION";
   cashFlows?:readonly {currency:string;amountMinor:number}[];
   assetDelta?:{instrument:string;quantity:number};
-  initialMarginMinor?:number;maintenanceMarginMinor?:number;venue?:string;observedAt?:number;
+  initialMarginMinor?:number;maintenanceMarginMinor?:number;venue?:string;observedAt?:number;\n  specialistPosition?:SpecialistPositionEvidence;
   authenticationVerified: boolean; provenanceId: string;
 }
 export interface BrokerEventStreamState {
@@ -45,9 +53,21 @@ function validEvent(e: BrokerEvent): string[] {
     if(e.assetDelta&&(!e.assetDelta.instrument?.trim()||!Number.isFinite(e.assetDelta.quantity)||e.assetDelta.quantity===0))r.push("Specialist settlement asset delta is invalid");
     if(e.settlementKind==="OPTION_PHYSICAL_DELIVERY"&&!e.assetDelta)r.push("Physical option delivery requires explicit asset delivery evidence");
   }
+  if(e.type==="SPECIALIST_POSITION_RECONCILED"){
+    const p=e.specialistPosition;
+    if(!p||!p.instrument?.trim()||!p.venue?.trim()||!Number.isFinite(p.quantity)||p.quantity===0||!Number.isFinite(p.averagePrice)||p.averagePrice<=0||! /^[A-Z]{3}$/.test(p.quoteCurrency)||!Number.isFinite(p.observedAt)||p.observedAt>e.occurredAt)r.push("Specialist position evidence is incomplete or stale");
+    if(p&&p.kind==="FOREX"&&(!/^[A-Z]{3}$/.test(p.baseCurrency)||!/^[A-Z]{3}$/.test(p.quoteCurrency)||!Number.isFinite(p.unitsPerLot)||p.unitsPerLot<=0))r.push("Forex position contract specification is invalid");
+    if(p&&p.kind==="SPOT"&&(!Number.isFinite(p.unitsPerContract)||p.unitsPerContract<=0))r.push("Spot position contract specification is invalid");
+    if(p&&(p.kind==="CFD"||p.kind==="FUTURE"||p.kind==="PERPETUAL"||p.kind==="OPTION")&&(!Number.isFinite(p.contractMultiplier)||p.contractMultiplier<=0))r.push("Specialist contract multiplier is invalid");
+    if(p&&p.kind==="CFD"&&(!Number.isFinite(p.unitsPerContract)||p.unitsPerContract<=0))r.push("CFD contract units are invalid");
+    if(p&&p.kind==="FUTURE"&&(!Number.isFinite(p.expiryAt)||p.expiryAt<=e.occurredAt))r.push("Future expiry is invalid");
+    if(p&&p.kind==="PERPETUAL"&&(!Number.isSafeInteger(p.fundingIntervalMs)||p.fundingIntervalMs<=0))r.push("Perpetual funding interval is invalid");
+    if(p&&p.kind==="OPTION"&&(!Number.isFinite(p.strike)||p.strike<=0||!Number.isFinite(p.expiryAt)||p.expiryAt<=e.occurredAt))r.push("Option contract terms are invalid");
+    if(p&&p.kind==="BOND"&&(!Number.isFinite(p.faceValuePerUnit)||p.faceValuePerUnit<=0||!Number.isFinite(p.annualCouponRate)||p.annualCouponRate<0||!Number.isFinite(p.maturityAt)||p.maturityAt<=e.occurredAt))r.push("Bond contract terms are invalid");
+  }
   if(e.type==="MARGIN_REQUIREMENT_UPDATED"&&(!Number.isSafeInteger(e.initialMarginMinor)||!Number.isSafeInteger(e.maintenanceMarginMinor)|| (e.initialMarginMinor??-1)<(e.maintenanceMarginMinor??0)||(e.maintenanceMarginMinor??-1)<0||!e.venue?.trim()||!e.instrument?.trim()||!Number.isFinite(e.observedAt)||!e.currency?.trim()))r.push("Verified margin requirement update is incomplete");
   if (e.type==="CASH_ADJUSTED" && (!Number.isSafeInteger(e.feeMinor) || e.feeMinor===0)) r.push("Cash adjustment amount is invalid");
-  if (!["ORDER_ACKNOWLEDGED","PARTIAL_FILL","FILL","CANCELLED","REJECTED","FEE_CHARGED","POSITION_ADJUSTED","CASH_ADJUSTED","SPECIALIST_SETTLEMENT","MARGIN_REQUIREMENT_UPDATED"].includes(e.type)) r.push("Unsupported broker event type");
+  if (!["ORDER_ACKNOWLEDGED","PARTIAL_FILL","FILL","CANCELLED","REJECTED","FEE_CHARGED","POSITION_ADJUSTED","CASH_ADJUSTED","SPECIALIST_SETTLEMENT","MARGIN_REQUIREMENT_UPDATED","SPECIALIST_POSITION_RECONCILED"].includes(e.type)) r.push("Unsupported broker event type");
   return r;
 }
 /** Pure stream-integrity gate. A production store must persist state and raw event atomically. */
