@@ -48,7 +48,7 @@ export interface AccountingState {
   halted: boolean;
   haltReasons: readonly string[];
   specialistSettlements?:readonly {eventId:string;kind:string;cashFlows:readonly {currency:string;amountMinor:number}[];assetDelta?:{instrument:string;quantity:number};occurredAt:number}[];
-  marginRequirements?:readonly {instrument:string;venue:string;currency:string;initialMarginMinor:number;maintenanceMarginMinor:number;observedAt:number;sourceEventId:string}[];
+  marginRequirements?:readonly {instrument:string;venue:string;currency:string;initialMarginMinor:number;maintenanceMarginMinor:number;observedAt:number;sourceEventId:string}[];\n  specialistPositions?:readonly {kind:string;instrument:string;quantity:number;quoteCurrency:string;averagePrice:number;venue:string;observedAt:number;contract:Readonly<Record<string,string|number>>;sourceEventId:string}[];
 }
 export interface AccountingDecision {
   accepted: boolean;
@@ -95,7 +95,7 @@ export function applyAcceptedBrokerEvent(state:AccountingState,event:BrokerEvent
   let fees=[...state.fees];
   let realisedPnl=[...state.realisedPnl];
   let specialistSettlements=[...(state.specialistSettlements??[])];
-  let marginRequirements=[...(state.marginRequirements??[])];
+  let marginRequirements=[...(state.marginRequirements??[])];\n  let specialistPositions=[...(state.specialistPositions??[])];
   try {
     if (event.type==="ORDER_ACKNOWLEDGED" || event.type==="PARTIAL_FILL" || event.type==="FILL" || event.type==="CANCELLED" || event.type==="REJECTED" || event.type==="FEE_CHARGED") {
       const id=event.clientOrderId??"";
@@ -154,6 +154,12 @@ export function applyAcceptedBrokerEvent(state:AccountingState,event:BrokerEvent
       if(event.settlementKind==="OPTION_PHYSICAL_DELIVERY"&&!event.assetDelta)return halt(state,["Physical option delivery lacks explicit asset delivery evidence"]);
       for(const leg of legs)cash=setCash(cash,leg.currency,leg.amountMinor);
       specialistSettlements.push({eventId:event.eventId,kind:event.settlementKind,cashFlows:legs.map(x=>({...x})),...(event.assetDelta?{assetDelta:{...event.assetDelta}}:{}),occurredAt:event.occurredAt});
+    } else if(event.type==="SPECIALIST_POSITION_RECONCILED"){
+      const p=event.specialistPosition;
+      if(!p||!p.instrument?.trim()||!p.venue?.trim()||!validNumber(p.quantity)||p.quantity===0||!validNumber(p.averagePrice)||p.averagePrice<=0||!/^[A-Z]{3}$/.test(p.quoteCurrency)||!Number.isFinite(p.observedAt)||p.observedAt>event.occurredAt)return halt(state,["Specialist position evidence is invalid"]);
+      const {kind,instrument,quantity,quoteCurrency,averagePrice,venue,observedAt,...contract}=p;
+      specialistPositions=specialistPositions.filter(x=>!(x.instrument===instrument&&x.venue===venue));
+      specialistPositions.push({kind,instrument,quantity,quoteCurrency,averagePrice,venue,observedAt,contract,sourceEventId:event.eventId});
     } else if(event.type==="MARGIN_REQUIREMENT_UPDATED"){
       if(!event.instrument?.trim()||!event.venue?.trim()||!event.currency?.trim()||!Number.isSafeInteger(event.initialMarginMinor)||!Number.isSafeInteger(event.maintenanceMarginMinor)||event.initialMarginMinor!<event.maintenanceMarginMinor!||event.maintenanceMarginMinor!<0||!Number.isFinite(event.observedAt)||event.observedAt!>event.occurredAt)return halt(state,["Margin requirement update is invalid"]);
       marginRequirements=marginRequirements.filter(x=>!(x.instrument===event.instrument&&x.venue===event.venue));
@@ -164,5 +170,5 @@ export function applyAcceptedBrokerEvent(state:AccountingState,event:BrokerEvent
   } catch (error) {
     return halt(state,[error instanceof Error?error.message:"Accounting projection failed"]);
   }
-  return {accepted:true,duplicate:false,state:{...state,lastSequence:event.sequence,orders,fills,positions,cash,fees,realisedPnl,specialistSettlements,marginRequirements,appliedEventIds:{...state.appliedEventIds,[event.eventId]:fingerprint}},reasons:[]};
+  return {accepted:true,duplicate:false,state:{...state,lastSequence:event.sequence,orders,fills,positions,cash,fees,realisedPnl,specialistSettlements,marginRequirements,specialistPositions,appliedEventIds:{...state.appliedEventIds,[event.eventId]:fingerprint}},reasons:[]};
 }
