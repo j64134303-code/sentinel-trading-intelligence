@@ -13,3 +13,11 @@ test("malformed fills and fees halt",()=>{assert.equal(acceptBrokerEvent(state,{
 test("cancel and reject events require broker and client order identity",()=>{assert.equal(acceptBrokerEvent(state,{...event,type:"CANCELLED",brokerOrderId:""},130,1000).halt,true);assert.equal(acceptBrokerEvent(state,{...event,type:"REJECTED",clientOrderId:""},130,1000).halt,true);});
 test("cash and position adjustments require auditable references",()=>{assert.equal(acceptBrokerEvent(state,{...event,type:"CASH_ADJUSTED",feeMinor:200,adjustmentReference:""},130,1000).halt,true);assert.equal(acceptBrokerEvent(state,{...event,type:"POSITION_ADJUSTED",quantity:0,adjustmentReference:"adj-1"},130,1000).halt,true);});
 test("backwards event chronology halts",()=>{assert.equal(acceptBrokerEvent(state,{...event,occurredAt:99},130,1000).halt,true);});
+
+test("specialist position events require complete product-specific contract evidence",()=>{
+ const position={kind:"FOREX" as const,instrument:"EURUSD",quantity:1,unitsPerLot:100000,baseCurrency:"EUR",quoteCurrency:"USD",averagePrice:1.08,venue:"FX-VENUE",observedAt:120};
+ assert.equal(acceptBrokerEvent(state,{...event,type:"SPECIALIST_POSITION_RECONCILED",specialistPosition:position},130,1000).accepted,true);
+ assert.equal(acceptBrokerEvent(state,{...event,type:"SPECIALIST_POSITION_RECONCILED",specialistPosition:{...position,unitsPerLot:0}},130,1000).halt,true);
+ const future={kind:"FUTURE" as const,instrument:"ES",quantity:1,contractMultiplier:50,quoteCurrency:"USD",averagePrice:5000,venue:"CME",observedAt:120,expiryAt:110};
+ assert.equal(acceptBrokerEvent(state,{...event,type:"SPECIALIST_POSITION_RECONCILED",specialistPosition:future},130,1000).halt,true);
+});
