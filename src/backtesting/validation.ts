@@ -49,12 +49,12 @@ export function runWalkForwardValidation(
   if (!values.every(Number.isFinite) ||
       !Number.isInteger(config.trainingBars) || config.trainingBars < 3 ||
       !Number.isInteger(config.testBars) || config.testBars < 3 ||
-      !Number.isInteger(config.stepBars) || config.stepBars < 1 ||
+      !Number.isInteger(config.stepBars) || config.stepBars < config.testBars ||
       !Number.isInteger(config.minimumTradesPerFold) || config.minimumTradesPerFold < 0 ||
       !Number.isInteger(config.minimumFolds) || config.minimumFolds < 1 ||
       config.minimumProfitableFoldPct < 0 || config.minimumProfitableFoldPct > 100 ||
       config.maximumMedianDrawdownPct < 0) {
-    throw new Error("Walk-forward configuration is invalid");
+    throw new Error("Walk-forward configuration is invalid; stepBars must be at least testBars so held-out windows do not overlap");
   }
 
   const folds: WalkForwardFold[] = [];
