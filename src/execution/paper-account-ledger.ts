@@ -77,7 +77,9 @@ export function applyPaperExecutionToAccount(
   !/^[A-Z]{3}$/.test(instrument.baseCurrency)||!/^[A-Z]{3}$/.test(instrument.quoteCurrency)||
   !finite(instrument.unitsPerOrderUnit)||instrument.unitsPerOrderUnit<=0||
   !finite(instrument.initialMarginRate)||instrument.initialMarginRate<=0||instrument.initialMarginRate>1||
-  !finite(result.filledQuantity)||!finite(result.remainingQuantity)||!finite(result.grossNotional)||
+  !finite(order.quantity)||order.quantity<=0||!finite(order.limitPrice)||order.limitPrice<=0||
+  !finite(order.submittedAt)||!finite(order.arrivalAt)||order.submittedAt>order.arrivalAt||order.arrivalAt>now||
+  !finite(result.totalCostOrProceeds)||!finite(result.filledQuantity)||!finite(result.remainingQuantity)||!finite(result.grossNotional)||
   !finite(result.commission)||result.filledQuantity<0||result.remainingQuantity<0||result.grossNotional<0||result.commission<0||
   !Array.isArray(result.fills)||!Number.isSafeInteger(state.sequence)||state.sequence<0)
   return rejected(["Paper execution, account, instrument contract or clock is invalid"]);
@@ -92,15 +94,17 @@ export function applyPaperExecutionToAccount(
  if(![fillQty,fillNotional].every(finite)||Math.abs(fillQty-result.filledQuantity)>1e-9||
   Math.abs(fillNotional-result.grossNotional)>Math.max(1e-8,result.grossNotional*1e-10)||
   Math.abs(result.filledQuantity+result.remainingQuantity-order.quantity)>1e-9||
-  (result.status==="NO_FILL"&&result.filledQuantity!==0)||
-  (result.status==="FILLED"&&result.remainingQuantity!==0)||
-  (result.status==="PARTIAL_FILL"&&!(result.filledQuantity>0&&result.remainingQuantity>0)))
+  (result.status==="NO_FILL"&&(result.filledQuantity!==0||result.fills.length!==0))||
+  (result.status==="FILLED"&&(result.filledQuantity<=0||result.remainingQuantity!==0))||
+  (result.status==="PARTIAL_FILL"&&!(result.filledQuantity>0&&result.remainingQuantity>0))||
+  Math.abs(result.totalCostOrProceeds-(order.side==="BUY"?result.grossNotional+result.commission:result.grossNotional-result.commission))>Math.max(1e-8,result.grossNotional*1e-10))
   return rejected(["Paper execution fill totals are internally inconsistent"]);
  let positions=[...state.positions],cash=[...state.cash],realised=0;
  const sign=order.side==="BUY"?1:-1;
  try{
   for(const fill of result.fills){
-   if(!finite(fill.quantity)||fill.quantity<=0||!finite(fill.simulatedFillPrice)||fill.simulatedFillPrice<=0||
+   if(!Number.isSafeInteger(fill.levelIndex)||fill.levelIndex<0||!finite(fill.displayedPrice)||fill.displayedPrice<=0||
+    !finite(fill.quantity)||fill.quantity<=0||!finite(fill.simulatedFillPrice)||fill.simulatedFillPrice<=0||
     !finite(fill.notional)||Math.abs(fill.notional-fill.quantity*fill.simulatedFillPrice)>Math.max(1e-8,fill.notional*1e-10))
     return rejected(["Paper fill contains invalid price, quantity or notional"]);
    const index=positions.findIndex(p=>p.symbol===instrument.symbol);
