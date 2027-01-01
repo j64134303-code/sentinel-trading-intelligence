@@ -1,4 +1,5 @@
 import type { OandaGranularity, ProviderCandle } from "../market/oanda-market-data-provider.ts";
+import { EcbDataApiError, EcbStatisticalDataProvider } from "../market/ecb-statistical-data-provider.ts";
 
 interface Env { SENTINEL_API_ACCESS_TOKEN: string; }
 type JsonRecord = Record<string, unknown>;
@@ -33,6 +34,19 @@ export default {
   const authorization=request.headers.get("authorization")??"";
   const supplied=authorization.startsWith("Bearer ")?authorization.slice(7):"";
   if(!supplied||!constantTimeEqual(supplied,env.SENTINEL_API_ACCESS_TOKEN))return json({error:"unauthorized"},401);
+  if(url.pathname==="/macro/ecb/observations"){
+   const flow=url.searchParams.get("flow")??"";
+   const key=url.searchParams.get("key")??"";
+   const countText=url.searchParams.get("count")??"120";
+   if(!/^\\d{1,4}$/.test(countText))return json({error:"invalid_observation_count"},400);
+   try{
+    const observations=await new EcbStatisticalDataProvider().observations(flow,key,Number(countText),Date.now());
+    return json({status:"RESEARCH_ONLY",executionEligible:false,providerId:"ecb-data-portal",observations,pointInTimeSafe:false,warning:"Latest-revised statistical observations do not contain historical publication vintages and must not be used as if known at the observation period date."});
+   }catch(error){
+    if(error instanceof EcbDataApiError){const status=error.category==="INVALID_REQUEST"?400:error.category==="RATE_LIMITED"?429:error.category==="INVALID_RESPONSE"?502:503;return json({error:error.category,message:error.message},status);}
+    return json({error:"upstream_unavailable"},503);
+   }
+  }
   if(url.pathname!=="/market/forex/quote"&&url.pathname!=="/market/forex/candles")return json({error:"not_found"},404);
   const symbol=(url.searchParams.get("symbol")??"").toUpperCase();
   if(!/^[A-Z]{3}\/[A-Z]{3}$/.test(symbol))return json({error:"invalid_forex_symbol"},400);
