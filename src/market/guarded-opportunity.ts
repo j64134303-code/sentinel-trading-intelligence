@@ -166,6 +166,7 @@ export function assessDriverProtectedOpportunity(
  base:Pick<HorizonGuardedOpportunityResult,"verdict"|"reasons"|"holdingPeriodSeconds"|"orderSubmitted">,
  expectedSymbol:string,
  expectedAssetClass:string,
+ expectedNow:number,
  evidence:DriverIntelligenceInput,
  policy:DriverIntelligencePolicy
 ):Pick<HorizonGuardedOpportunityResult,"verdict"|"reasons"|"holdingPeriodSeconds"|"orderSubmitted"> & {marketDrivers:ReturnType<typeof assessMarketDriverIntelligence>} {
@@ -173,7 +174,7 @@ export function assessDriverProtectedOpportunity(
  const expectedHorizon=seconds<=600?"SECONDS_TO_MINUTES":seconds<=86_400?"INTRADAY":seconds<=30*86_400?"DAYS_TO_WEEKS":"MONTHS_TO_YEARS";
  const identityMatches=Boolean(evidence&&typeof expectedSymbol==="string"&&expectedSymbol.trim()&&
   evidence.symbol.trim().toUpperCase()===expectedSymbol.trim().toUpperCase()&&
-  evidence.assetClass===expectedAssetClass&&evidence.now===evidence.now&&
+  evidence.assetClass===expectedAssetClass&&evidence.now===expectedNow&&
   evidence.horizon===expectedHorizon);
  const marketDrivers=assessMarketDriverIntelligence(evidence,policy);
  const verdict=!identityMatches||marketDrivers.status==="BLOCK"||base.verdict==="BLOCK"?"BLOCK":
