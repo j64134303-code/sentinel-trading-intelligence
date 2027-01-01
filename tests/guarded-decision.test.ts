@@ -31,9 +31,9 @@ const portfolio: PortfolioIntelligenceInput = {
 
 test("guarded decision proceeds only after a clear portfolio assessment",()=>{
  const result=decideWithPortfolio(decision,portfolio);
- assert.equal(result.verdict,"WAIT");
+ assert.equal(result.verdict,"BLOCK");
  assert.equal(result.orderSubmitted,false);
- assert.ok(!result.reasons.some(x=>x.includes("portfolio risk guardian")));
+ assert.ok(result.reasons.some(x=>x.includes("Market-driver evidence and its validation policy are mandatory")));
 });
 
 test("central portfolio drawdown veto blocks a strategy signal",()=>{
