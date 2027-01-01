@@ -69,3 +69,26 @@ test("cloud Worker fails closed when application secret is absent or weak",async
  const response=await worker.fetch(new Request("https://sentinel.test/health",{headers:{Authorization:"Bearer short"}}),weak);
  assert.equal(response.status,503);
 });
+
+test("cloud Worker exposes protected read-only ECB macro observations with revision warning",async()=>{
+ await withFetch(async(input,init)=>{
+  assert.match(String(input),/https:\/\/data-api\.ecb\.europa\.eu\/service\/data\/ICP\/M\.U2\.N\.000000\.4\.ANR/);
+  assert.equal(init?.method,"GET");
+  return new Response("KEY,TIME_PERIOD,OBS_VALUE\\nD.U2.EUR,2026-01,2.4\\nD.U2.EUR,2026-02,2.5\\n",{status:200,headers:{"content-type":"text/csv"}});
+ },async()=>{
+  const unauthorized=await worker.fetch(new Request("https://sentinel.test/macro/ecb/observations?flow=ICP&key=M.U2.N.000000.4.ANR"),env);
+  assert.equal(unauthorized.status,401);
+  const response=await worker.fetch(new Request("https://sentinel.test/macro/ecb/observations?flow=ICP&key=M.U2.N.000000.4.ANR&count=12",{headers:auth}),env);
+  const body=await response.json() as Record<string,unknown>;
+  assert.equal(response.status,200);assert.equal(body.status,"RESEARCH_ONLY");assert.equal(body.executionEligible,false);
+  assert.equal(body.pointInTimeSafe,false);assert.equal(Array.isArray(body.observations),true);
+  assert.equal((body.observations as Array<{value:number}>)[1]!.value,2.5);
+ });
+});
+test("cloud Worker rejects invalid ECB count before making a provider request",async()=>{
+ let calls=0;
+ await withFetch(async()=>{calls++;return new Response("",{status:200});},async()=>{
+  const response=await worker.fetch(new Request("https://sentinel.test/macro/ecb/observations?flow=ICP&key=SERIES&count=10000",{headers:auth}),env);
+  assert.equal(response.status,400);assert.equal(calls,0);
+ });
+});
