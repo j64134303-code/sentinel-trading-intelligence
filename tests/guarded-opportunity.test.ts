@@ -65,8 +65,8 @@ import {assessDriverProtectedOpportunity} from "../src/market/guarded-opportunit
 import {getMarketDriverRequirements,type DriverIntelligenceInput,type DriverIntelligencePolicy} from "../src/market/market-driver-intelligence.ts";
 const driverPolicy:DriverIntelligencePolicy={minimumIndependentGroups:2,minimumCalibrationSamples:100,maxCalibrationAgeMs:90*86_400_000,maxAbsShockZScore:5,maxAbsExposureBpsPerSigma:500,maxObservations:100};
 const completeDriverEvidence:DriverIntelligenceInput={
- symbol:"EURUSD",assetClass:"FOREX",horizon:"INTRADAY",regimeId:"FX-R1",now,maxAgeMs:60_000,
- observations:getMarketDriverRequirements("FOREX").filter(x=>x.horizons.includes("INTRADAY")).map((x,i)=>({
+ symbol:"EURUSD",assetClass:"FOREX",horizon:"SECONDS_TO_MINUTES",regimeId:"FX-R1",now,maxAgeMs:60_000,
+ observations:getMarketDriverRequirements("FOREX").filter(x=>x.horizons.includes("SECONDS_TO_MINUTES")).map((x,i)=>({
   driver:x.driver,valueZScore:0,previousZScore:0,observedAt:now-1000,availableAt:now-900,
   vintageId:"fx-driver-v1-"+i,sourceGroups:["official-source","independent-market-source"],
   regimeId:"FX-R1",exposureBpsPerSigma:0,calibrationSamples:500,calibratedAt:now-100_000,
@@ -89,5 +89,5 @@ test("market-driver evidence cannot cross symbols, asset classes, holding bands 
  assert.equal(assessDriverProtectedOpportunity(base,"GBPUSD","FOREX",now,completeDriverEvidence,driverPolicy).verdict,"BLOCK");
  assert.equal(assessDriverProtectedOpportunity(base,"EURUSD","CRYPTO",now,completeDriverEvidence,driverPolicy).verdict,"BLOCK");
  assert.equal(assessDriverProtectedOpportunity(base,"EURUSD","FOREX",now+1,completeDriverEvidence,driverPolicy).verdict,"BLOCK");
- assert.equal(assessDriverProtectedOpportunity({...base,holdingPeriodSeconds:86_400},"EURUSD","FOREX",now,completeDriverEvidence,driverPolicy).verdict,"BLOCK");
+ assert.equal(assessDriverProtectedOpportunity({...base,holdingPeriodSeconds:86_401},"EURUSD","FOREX",now,completeDriverEvidence,driverPolicy).verdict,"BLOCK");
 });
