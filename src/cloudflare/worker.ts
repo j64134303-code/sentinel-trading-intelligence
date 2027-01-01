@@ -44,7 +44,14 @@ export default {
     const bid=finitePositive(body.bid),ask=finitePositive(body.ask),mid=finitePositive(body.mid);
     const eventAt=typeof body.timestamp==="string"?Date.parse(body.timestamp):NaN;
     const age=typeof body.quoteAgeSeconds==="number"?body.quoteAgeSeconds:NaN;
-    if(!Number.isFinite(eventAt)||ask<bid||mid<(bid+ask)/2-0.0000000001||mid>(bid+ask)/2+0.0000000001||!Number.isFinite(age)||age<0||age>300||body.stale!==false||body.marketState!=="open")throw new Error("stale_or_invalid_quote");
+    const now=Date.now();
+    const timestampAgeSeconds=(now-eventAt)/1000;
+    // Validate the actual source timestamp independently; never trust a provider's age flag alone.
+    if(!Number.isFinite(eventAt)||eventAt>now+30_000||timestampAgeSeconds>300||
+       !Number.isFinite(age)||age<0||age>300||
+       Math.abs(timestampAgeSeconds-age)>30||
+       ask<bid||mid<(bid+ask)/2-0.0000000001||mid>(bid+ask)/2+0.0000000001||
+       body.stale!==false||body.marketState!=="open")throw new Error("stale_or_invalid_quote");
     return json({status:"RESEARCH_ONLY",executionEligible:false,providerId:"biquote",independenceGroup:"biquote-upstream-feed",symbol,bid,ask,mid,spread:ask-bid,eventAt,receivedAt:Date.now(),quoteAgeSeconds:age,source:typeof body.source==="string"?body.source:"unknown",marketState:body.marketState,priceType:"INDICATIVE_THIRD_PARTY_QUOTE"});
    }
    const requested=(url.searchParams.get("interval")??"M5") as OandaGranularity;
