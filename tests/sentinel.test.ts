@@ -55,7 +55,7 @@ const marketDriverEvidence = {
     calibrationId: `synthetic-test-calibration-${index}`
   }))
 };
-const base: DecisionInput = { now, snapshot, account, marketDriverEvidence, marketDriverPolicy: driverPolicy };
+const base: DecisionInput = { now, snapshot, account, assetClass: "FOREX", marketDriverHorizon: "INTRADAY", marketDriverEvidence, marketDriverPolicy: driverPolicy };
 const goodLong = {
   side: "LONG" as const, trendConfirmed: true, structureConfirmed: true, momentumConfirmed: true,
   trapRisk: 0.05, falseBreakoutRisk: 0.05, entryQualityRisk: 0.1,
