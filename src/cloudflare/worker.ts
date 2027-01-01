@@ -38,7 +38,7 @@ export default {
    const flow=url.searchParams.get("flow")??"";
    const key=url.searchParams.get("key")??"";
    const countText=url.searchParams.get("count")??"120";
-   if(!/^\\d{1,4}$/.test(countText))return json({error:"invalid_observation_count"},400);
+   if(!/^\d{1,4}$/.test(countText))return json({error:"invalid_observation_count"},400);
    try{
     const observations=await new EcbStatisticalDataProvider().observations(flow,key,Number(countText),Date.now());
     return json({status:"RESEARCH_ONLY",executionEligible:false,providerId:"ecb-data-portal",observations,pointInTimeSafe:false,warning:"Latest-revised statistical observations do not contain historical publication vintages and must not be used as if known at the observation period date."});
