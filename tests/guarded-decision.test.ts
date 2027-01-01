@@ -10,7 +10,7 @@ const candles = Array.from({length:40},(_,i)=>{
  return {time:now-39_000+i*1_000,open:close-.02,high:close+.1,low:close-.1,close,volume:100};
 });
 const decision: DecisionInput = {
- now, limits:DEFAULT_LIMITS,
+ now, limits:DEFAULT_LIMITS, assetClass:"FOREX", marketDriverHorizon:"INTRADAY",
  snapshot:{symbol:"EURUSD",observedAt:now,candles,sources:[
   {id:"feed-a",bid:103.89,ask:103.91,observedAt:now},
   {id:"feed-b",bid:103.89,ask:103.91,observedAt:now}
@@ -33,7 +33,7 @@ test("guarded decision proceeds only after a clear portfolio assessment",()=>{
  const result=decideWithPortfolio(decision,portfolio);
  assert.equal(result.verdict,"BLOCK");
  assert.equal(result.orderSubmitted,false);
- assert.ok(result.reasons.some(x=>x.includes("Market-driver evidence and its validation policy are mandatory")));
+ assert.ok(result.reasons.some(x=>x.includes("Market-driver evidence and its validation policy are mandatory in the core decision engine")));
 });
 
 test("central portfolio drawdown veto blocks a strategy signal",()=>{
