@@ -58,7 +58,7 @@ test("cloud Worker rejects stale and future source timestamps even when provider
 });
 test("cloud Worker rejects stale and closed Biquote quotes",async()=>{
  for(const patch of [{stale:true},{marketState:"closed"},{quoteAgeSeconds:400}]){
-  await withFetch(async()=>new Response(JSON.stringify({symbol:"EURUSD",bid:1.1,ask:1.1002,mid:1.1001,timestamp:"2026-12-31T17:59:53Z",quoteAgeSeconds:1,stale:false,marketState:"open",...patch}),{status:200}),async()=>{
+  await withFetch(async()=>new Response(JSON.stringify({symbol:"EURUSD",bid:1.1,ask:1.1002,mid:1.1001,timestamp:new Date(Date.now()-1_000).toISOString(),quoteAgeSeconds:1,stale:false,marketState:"open",...patch}),{status:200}),async()=>{
    const response=await worker.fetch(new Request("https://sentinel.test/market/forex/quote?symbol=EUR/USD",{headers:auth}),env);
    assert.equal(response.status,502);
   });
