@@ -74,7 +74,7 @@ test("cloud Worker exposes protected read-only ECB macro observations with revis
  await withFetch(async(input,init)=>{
   assert.match(String(input),/https:\/\/data-api\.ecb\.europa\.eu\/service\/data\/ICP\/M\.U2\.N\.000000\.4\.ANR/);
   assert.equal(init?.method,"GET");
-  return new Response("KEY,TIME_PERIOD,OBS_VALUE\\nD.U2.EUR,2026-01,2.4\\nD.U2.EUR,2026-02,2.5\\n",{status:200,headers:{"content-type":"text/csv"}});
+  return new Response("KEY,TIME_PERIOD,OBS_VALUE\nD.U2.EUR,2026-01,2.4\nD.U2.EUR,2026-02,2.5\n",{status:200,headers:{"content-type":"text/csv"}});
  },async()=>{
   const unauthorized=await worker.fetch(new Request("https://sentinel.test/macro/ecb/observations?flow=ICP&key=M.U2.N.000000.4.ANR"),env);
   assert.equal(unauthorized.status,401);
