@@ -17,11 +17,11 @@ test("ECB adapter rejects invalid request before making a network call",async()=
 });
 test("ECB adapter rejects malformed, duplicate and non-numeric observations",async()=>{
  const invalid=["KEY,TIME_PERIOD,OBS_VALUE\na,2026-01,2\na,2026-01,3","KEY,TIME_PERIOD,OBS_VALUE\na,2026-01,not-a-number","KEY,OBS_VALUE\na,2"];
- for(const body of invalid){const p=new EcbStatisticalDataProvider({fetchImpl:async()=>csv(body)});await assert.rejects(()=>p.observations("ICP","series",10));}
+ for(const body of invalid){const p=new EcbStatisticalDataProvider({fetchImpl:async()=>csv(body)});await assert.rejects(()=>p.observations("ICP","SERIES",10));}
 });
 test("ECB adapter fails closed on provider quota and service failures",async()=>{
  const limited=new EcbStatisticalDataProvider({fetchImpl:async()=>csv("",429)});
- await assert.rejects(()=>limited.observations("ICP","series",10),(e:unknown)=>e instanceof EcbDataApiError&&e.category==="RATE_LIMITED");
+ await assert.rejects(()=>limited.observations("ICP","SERIES",10),(e:unknown)=>e instanceof EcbDataApiError&&e.category==="RATE_LIMITED");
  const down=new EcbStatisticalDataProvider({fetchImpl:async()=>csv("",503)});
- await assert.rejects(()=>down.observations("ICP","series",10),(e:unknown)=>e instanceof EcbDataApiError&&e.category==="UNAVAILABLE");
+ await assert.rejects(()=>down.observations("ICP","SERIES",10),(e:unknown)=>e instanceof EcbDataApiError&&e.category==="UNAVAILABLE");
 });
