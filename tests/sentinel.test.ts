@@ -4,6 +4,7 @@ import { DEFAULT_LIMITS } from "../src/contracts/trading.ts";
 import { validateCandles, validateSnapshot } from "../src/market/data-quality.ts";
 import { ema, atr, rsi } from "../src/market/indicators.ts";
 import { decide } from "../src/decision/decision-engine.ts";
+import { getMarketDriverRequirements } from "../src/market/market-driver-intelligence.ts";
 import type { Candle, DecisionInput, MarketSnapshot } from "../src/contracts/trading.ts";
 
 const now = 1_800_000_000_000;
@@ -21,7 +22,40 @@ const snapshot: MarketSnapshot = {
   spreadBps: 1, eventRisk: 0.1
 };
 const account = { equity: 10_000, freeMargin: 8_000, dailyDrawdownPct: 0.2, aggregateOpenRiskPct: 0, openPositions: 0, proposedRiskPct: 0.25 };
-const base: DecisionInput = { now, snapshot, account };
+const driverPolicy = {
+  minimumIndependentGroups: 2,
+  minimumCalibrationSamples: 30,
+  maxCalibrationAgeMs: 30 * 24 * 60 * 60 * 1000,
+  maxAbsShockZScore: 5,
+  maxAbsExposureBpsPerSigma: 500,
+  maxObservations: 200
+};
+const driverRegime = "TEST_REGIME";
+const driverRequirements = getMarketDriverRequirements("FOREX").filter(x => x.horizons.includes("INTRADAY"));
+const marketDriverEvidence = {
+  symbol: snapshot.symbol,
+  assetClass: "FOREX" as const,
+  horizon: "INTRADAY" as const,
+  regimeId: driverRegime,
+  now,
+  maxAgeMs: 60_000,
+  observations: driverRequirements.map((requirement, index) => ({
+    driver: requirement.driver,
+    valueZScore: 0.1,
+    previousZScore: 0,
+    observedAt: now - 1_000,
+    availableAt: now - 900,
+    vintageId: `synthetic-test-vintage-${index}`,
+    sourceGroups: ["synthetic-test-source-a", "synthetic-test-source-b"],
+    regimeId: driverRegime,
+    exposureBpsPerSigma: 0.1,
+    calibrationSamples: 100,
+    calibratedAt: now - 2_000,
+    validatedThrough: now - 1_500,
+    calibrationId: `synthetic-test-calibration-${index}`
+  }))
+};
+const base: DecisionInput = { now, snapshot, account, marketDriverEvidence, marketDriverPolicy: driverPolicy };
 const goodLong = {
   side: "LONG" as const, trendConfirmed: true, structureConfirmed: true, momentumConfirmed: true,
   trapRisk: 0.05, falseBreakoutRisk: 0.05, entryQualityRisk: 0.1,
