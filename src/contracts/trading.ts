@@ -80,7 +80,10 @@ export const DEFAULT_LIMITS: RiskLimits = {
 };
 
 export interface DecisionInput {
-  /** Required by the guarded decision entry point; absent evidence means no review. */
+  /** Explicit decision identity prevents evidence from another asset class or horizon being reused. */
+  assetClass: import("../market/instruments.ts").AssetClass;
+  marketDriverHorizon: import("../market/market-driver-intelligence.ts").DriverHorizon;
+  /** Runtime validation remains fail-closed even if an untyped caller omits these fields. */
   marketDriverEvidence?: import("../market/market-driver-intelligence.ts").DriverIntelligenceInput;
   marketDriverPolicy?: import("../market/market-driver-intelligence.ts").DriverIntelligencePolicy;
   now: number;
