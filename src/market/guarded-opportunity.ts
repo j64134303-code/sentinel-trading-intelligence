@@ -152,3 +152,31 @@ export function assessWalkForwardEventProtectedOpportunity(
  const verdict=!identityMatches||eventWalkForward.status==="REJECTED"?"BLOCK":base.verdict==="BLOCK"?"BLOCK":base.verdict==="WAIT"||eventWalkForward.status!=="ROBUST"?"WAIT":"ELIGIBLE_FOR_REVIEW";
  return {...base,verdict,reasons:[...base.reasons,...(!identityMatches?["Rolling event research identity does not match the exact instrument, system, category or holding horizon"]:[]),...eventWalkForward.findings],eventWalkForward,orderSubmitted:false};
 }
+
+
+import {assessMarketDriverIntelligence,type DriverIntelligenceInput,type DriverIntelligencePolicy} from "./market-driver-intelligence.ts";
+
+/**
+ * Makes market-driver attribution a mandatory veto/review gate for an existing
+ * opportunity. It cannot create a directional signal or order authority.
+ * Holding-period bands are explicit; calibration must still match the exact
+ * instrument, regime and model identity supplied to the driver engine.
+ */
+export function assessDriverProtectedOpportunity(
+ base:Pick<HorizonGuardedOpportunityResult,"verdict"|"reasons"|"holdingPeriodSeconds"|"orderSubmitted">,
+ expectedSymbol:string,
+ expectedAssetClass:string,
+ evidence:DriverIntelligenceInput,
+ policy:DriverIntelligencePolicy
+):Pick<HorizonGuardedOpportunityResult,"verdict"|"reasons"|"holdingPeriodSeconds"|"orderSubmitted"> & {marketDrivers:ReturnType<typeof assessMarketDriverIntelligence>} {
+ const seconds=base.holdingPeriodSeconds;
+ const expectedHorizon=seconds<=600?"SECONDS_TO_MINUTES":seconds<=86_400?"INTRADAY":seconds<=30*86_400?"DAYS_TO_WEEKS":"MONTHS_TO_YEARS";
+ const identityMatches=Boolean(evidence&&typeof expectedSymbol==="string"&&expectedSymbol.trim()&&
+  evidence.symbol.trim().toUpperCase()===expectedSymbol.trim().toUpperCase()&&
+  evidence.assetClass===expectedAssetClass&&evidence.now===evidence.now&&
+  evidence.horizon===expectedHorizon);
+ const marketDrivers=assessMarketDriverIntelligence(evidence,policy);
+ const verdict=!identityMatches||marketDrivers.status==="BLOCK"||base.verdict==="BLOCK"?"BLOCK":
+  base.verdict==="WAIT"||marketDrivers.status==="CAUTION"?"WAIT":"ELIGIBLE_FOR_REVIEW";
+ return {...base,verdict,reasons:[...base.reasons,...(!identityMatches?["Market-driver evidence symbol, asset class or holding-period band does not match the opportunity"]:[]),...marketDrivers.findings.map(x=>x.message)],marketDrivers,orderSubmitted:false};
+}
