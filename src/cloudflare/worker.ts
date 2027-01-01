@@ -10,7 +10,6 @@ function constantTimeEqual(a:string,b:string):boolean{
  return diff===0;
 }
 const intervalMap:Partial<Record<OandaGranularity,string>>={M1:"1m",M5:"5m",M15:"15m",M30:"30m",H1:"1h",H4:"4h",D:"1d"};
-const duration:Record<string,number>={"1m":60_000,"5m":300_000,"15m":900_000,"30m":1_800_000,"1h":3_600_000,"4h":14_400_000,"1d":86_400_000};
 function finitePositive(v:unknown):number{const n=typeof v==="number"?v:Number(v);if(!Number.isFinite(n)||n<=0)throw new Error("invalid_price");return n;}
 async function getJson(url:string):Promise<unknown>{
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),8_000);
@@ -24,12 +23,16 @@ async function getJson(url:string):Promise<unknown>{
 export default {
  async fetch(request:Request,env:Env):Promise<Response>{
   if(request.method!=="GET")return json({error:"method_not_allowed"},405);
+  const url=new URL(request.url);
+  // Public, read-only health check. Market-data routes remain bearer-protected.
+  if(url.pathname==="/health"){
+   const configured=!!env?.SENTINEL_API_ACCESS_TOKEN&&env.SENTINEL_API_ACCESS_TOKEN.length>=32;
+   return json({status:configured?"ok":"degraded",service:"sentinel-market-cloud",provider:"biquote",authenticationRequired:true,tradingEnabled:false},configured?200:503);
+  }
   if(!env?.SENTINEL_API_ACCESS_TOKEN||env.SENTINEL_API_ACCESS_TOKEN.length<32)return json({error:"service_not_configured"},503);
   const authorization=request.headers.get("authorization")??"";
   const supplied=authorization.startsWith("Bearer ")?authorization.slice(7):"";
   if(!supplied||!constantTimeEqual(supplied,env.SENTINEL_API_ACCESS_TOKEN))return json({error:"unauthorized"},401);
-  const url=new URL(request.url);
-  if(url.pathname==="/health")return json({status:"ok",service:"sentinel-market-cloud",provider:"biquote",tradingEnabled:false});
   if(url.pathname!=="/market/forex/quote"&&url.pathname!=="/market/forex/candles")return json({error:"not_found"},404);
   const symbol=(url.searchParams.get("symbol")??"").toUpperCase();
   if(!/^[A-Z]{3}\/[A-Z]{3}$/.test(symbol))return json({error:"invalid_forex_symbol"},400);
