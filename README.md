@@ -28,6 +28,12 @@ See [free global resource audit](docs/free-global-resource-audit.md) for reviewe
 
 See [system acceptance matrix and competitive benchmark](docs/system-by-system-acceptance-and-competitive-benchmark.md) for specialist responsibilities, asset-class acceptance requirements, timeframe gates, competitor comparisons, verified gaps and release criteria. It distinguishes implemented code from unit-tested, integration-tested, paper-verified and production-verified capability.
 
+## Independent specialist-system registry
+
+The code-level registry in [specialist-system-registry](src/market/specialist-system-registry.ts) enumerates 14 isolated research domains: Forex, crypto/Bitcoin, equities, ETFs, indices, precious metals, energy, agriculture, bonds, futures, options, CFDs, binary options, and sports-event markets. Each has its own evidence contract, cost inputs and isolation rules. CFDs, binary options and sports markets remain blocked pending separate legal/provider review. This registry is an architecture boundary—not evidence that a provider is connected, that forecasts are calibrated, or that a system is paper-verified. All systems retain `liveExecutionEnabled: false`.
+
+Proposal binding validation requires exact agreement on originating system, strategy, instrument, observation timeframe, holding period, account scope and risk-policy version before downstream evaluation. It does not itself approve a trade.
+
 ## Asset-specific market driver intelligence
 
 See [market driver intelligence](docs/market-driver-intelligence.md) for the asset-specific drivers Sentinel is required to study, how those drivers transmit into prices, the evidence needed to assess them, and why sensitivities must be calibrated separately by instrument, horizon and market regime. The assessment engine is deliberately not a causal proof, trade signal or order authorisation.
