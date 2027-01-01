@@ -8,8 +8,14 @@ async function withFetch<T>(mock:typeof fetch,run:()=>Promise<T>):Promise<T>{
  const original=globalThis.fetch;globalThis.fetch=mock;
  try{return await run();}finally{globalThis.fetch=original;}
 }
-test("cloud Worker requires bearer auth and rejects non-GET methods",async()=>{
- const unauthorized=await worker.fetch(new Request("https://sentinel.test/health"),env);
+test("cloud Worker exposes read-only health and protects market data with bearer auth",async()=>{
+ const health=await worker.fetch(new Request("https://sentinel.test/health"),env);
+ const healthBody=await health.json() as Record<string,unknown>;
+ assert.equal(health.status,200);
+ assert.equal(healthBody.status,"ok");
+ assert.equal(healthBody.authenticationRequired,true);
+ assert.equal(healthBody.tradingEnabled,false);
+ const unauthorized=await worker.fetch(new Request("https://sentinel.test/market/forex/quote?symbol=EUR/USD"),env);
  assert.equal(unauthorized.status,401);
  const mutation=await worker.fetch(new Request("https://sentinel.test/health",{method:"POST",headers:auth}),env);
  assert.equal(mutation.status,405);
