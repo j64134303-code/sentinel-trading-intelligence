@@ -80,6 +80,9 @@ export const DEFAULT_LIMITS: RiskLimits = {
 };
 
 export interface DecisionInput {
+  /** Required by the guarded decision entry point; absent evidence means no review. */
+  marketDriverEvidence?: import("../market/market-driver-intelligence.ts").DriverIntelligenceInput;
+  marketDriverPolicy?: import("../market/market-driver-intelligence.ts").DriverIntelligencePolicy;
   now: number;
   eventCalendar?: { relevantCurrencies: string[]; events: Array<{ id: string; name: string; currency: string; impact: "LOW" | "MEDIUM" | "HIGH"; scheduledAt: number }>; blackoutBeforeMs: number; blackoutAfterMs: number };
   snapshot: MarketSnapshot;
