@@ -21,7 +21,7 @@ Biquote is one provider group only. It cannot satisfy Sentinel's two-independent
 
 ## Cloudflare setup
 
-1. Create a Worker named exactly `sentinel-market-cloud` from the dashboard starter/Hello World template.
+1. Create a Worker named exactly `sentinel-market-cloud-kenya-7319` from the dashboard starter/Hello World template.
 2. Create a Cloudflare API token with Account → Workers Scripts → Edit, scoped to this Worker where the dashboard allows it.
 3. Save GitHub Actions repository secrets:
    - `CLOUDFLARE_API_TOKEN`: scoped Cloudflare token.
