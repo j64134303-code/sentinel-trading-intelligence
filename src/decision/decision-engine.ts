@@ -3,6 +3,7 @@ import { validateSnapshot } from "../market/data-quality.ts";
 import { riskGuardian } from "../risk/risk-guardian.ts";
 import { analyzeMarketThreats, threatDecision } from "../market/threat-analysis.ts";
 import { assessEventRisk } from "../market/event-risk.ts";
+import { assessMarketDriverIntelligence } from "../market/market-driver-intelligence.ts";
 
 function ratio(e: DirectionEvidence, marketPrice: number): number | null {
   const risk = Math.abs(marketPrice - e.stopPrice);
@@ -12,6 +13,22 @@ function ratio(e: DirectionEvidence, marketPrice: number): number | null {
 }
 
 export function decide(input: DecisionInput): Decision {
+  // The core decision engine is the mandatory integration point. No caller,
+  // including legacy/direct callers, may bypass market-driver validation.
+  if (!input.marketDriverEvidence || !input.marketDriverPolicy) {
+    return { contractVersion: "1.0", verdict: "BLOCK", reasons: ["Market-driver evidence and its validation policy are mandatory in the core decision engine"], orderSubmitted: false };
+  }
+  const driverIdentityMatches =
+    input.marketDriverEvidence.symbol.trim().toUpperCase() === input.snapshot.symbol.trim().toUpperCase() &&
+    input.marketDriverEvidence.now === input.now;
+  if (!driverIdentityMatches) {
+    return { contractVersion: "1.0", verdict: "BLOCK", reasons: ["Market-driver evidence symbol or timestamp does not match the core decision"], orderSubmitted: false };
+  }
+  const driverAssessment = assessMarketDriverIntelligence(input.marketDriverEvidence, input.marketDriverPolicy);
+  if (driverAssessment.status !== "READY") {
+    return { contractVersion: "1.0", verdict: "BLOCK", reasons: [...driverAssessment.findings.map(x => x.message), ...(!driverAssessment.findings.length ? ["Market-driver evidence is not ready"] : [])], orderSubmitted: false };
+  }
+
   const limits = input.limits ?? DEFAULT_LIMITS;
   const dataErrors = validateSnapshot(input.snapshot, input.now, limits);
   if (dataErrors.length) return { contractVersion: "1.0", verdict: "BLOCK", reasons: dataErrors, orderSubmitted: false };
