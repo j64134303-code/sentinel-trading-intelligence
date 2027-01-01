@@ -59,3 +59,35 @@ test("full guarded pipeline includes venue-aware microstructure and keeps OTC Fo
  const stale=assessMicrostructureProtectedOpportunity({market,marketPolicy,horizon:horizon(60),horizonPolicy},alignment,"M1",contextPolicy,specialistEnvelope,fxEvidence,specialistPolicy,{...fxQuote,observedAt:now-5000},microPolicy);
  assert.equal(stale.verdict,"BLOCK");
 });
+
+
+import {assessDriverProtectedOpportunity} from "../src/market/guarded-opportunity.ts";
+import {getMarketDriverRequirements,type DriverIntelligenceInput,type DriverIntelligencePolicy} from "../src/market/market-driver-intelligence.ts";
+const driverPolicy:DriverIntelligencePolicy={minimumIndependentGroups:2,minimumCalibrationSamples:100,maxCalibrationAgeMs:90*86_400_000,maxAbsShockZScore:5,maxAbsExposureBpsPerSigma:500,maxObservations:100};
+const completeDriverEvidence:DriverIntelligenceInput={
+ symbol:"EURUSD",assetClass:"FOREX",horizon:"INTRADAY",regimeId:"FX-R1",now,maxAgeMs:60_000,
+ observations:getMarketDriverRequirements("FOREX").filter(x=>x.horizons.includes("INTRADAY")).map((x,i)=>({
+  driver:x.driver,valueZScore:0,previousZScore:0,observedAt:now-1000,availableAt:now-900,
+  vintageId:"fx-driver-v1-"+i,sourceGroups:["official-source","independent-market-source"],
+  regimeId:"FX-R1",exposureBpsPerSigma:0,calibrationSamples:500,calibratedAt:now-100_000,
+  validatedThrough:now-1000,calibrationId:"eurusd-intraday-fx-r1"
+ }))
+};
+test("market-driver attribution is enforced before an opportunity can reach review",()=>{
+ const base={verdict:"ELIGIBLE_FOR_REVIEW" as const,reasons:[],holdingPeriodSeconds:600,orderSubmitted:false as const};
+ const ready=assessDriverProtectedOpportunity(base,"EURUSD","FOREX",now,completeDriverEvidence,driverPolicy);
+ assert.equal(ready.verdict,"ELIGIBLE_FOR_REVIEW");
+ assert.equal(ready.marketDrivers.status,"READY");
+ assert.equal(ready.marketDrivers.isTradeSignal,false);
+ assert.equal(ready.marketDrivers.orderAuthorised,false);
+ assert.equal(ready.orderSubmitted,false);
+ const incomplete=assessDriverProtectedOpportunity(base,"EURUSD","FOREX",now,{...completeDriverEvidence,observations:[]},driverPolicy);
+ assert.equal(incomplete.verdict,"BLOCK");
+});
+test("market-driver evidence cannot cross symbols, asset classes, holding bands or timestamps",()=>{
+ const base={verdict:"ELIGIBLE_FOR_REVIEW" as const,reasons:[],holdingPeriodSeconds:600,orderSubmitted:false as const};
+ assert.equal(assessDriverProtectedOpportunity(base,"GBPUSD","FOREX",now,completeDriverEvidence,driverPolicy).verdict,"BLOCK");
+ assert.equal(assessDriverProtectedOpportunity(base,"EURUSD","CRYPTO",now,completeDriverEvidence,driverPolicy).verdict,"BLOCK");
+ assert.equal(assessDriverProtectedOpportunity(base,"EURUSD","FOREX",now+1,completeDriverEvidence,driverPolicy).verdict,"BLOCK");
+ assert.equal(assessDriverProtectedOpportunity({...base,holdingPeriodSeconds:86_400},"EURUSD","FOREX",now,completeDriverEvidence,driverPolicy).verdict,"BLOCK");
+});
