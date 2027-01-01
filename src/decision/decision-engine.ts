@@ -20,9 +20,11 @@ export function decide(input: DecisionInput): Decision {
   }
   const driverIdentityMatches =
     input.marketDriverEvidence.symbol.trim().toUpperCase() === input.snapshot.symbol.trim().toUpperCase() &&
+    input.marketDriverEvidence.assetClass === input.assetClass &&
+    input.marketDriverEvidence.horizon === input.marketDriverHorizon &&
     input.marketDriverEvidence.now === input.now;
   if (!driverIdentityMatches) {
-    return { contractVersion: "1.0", verdict: "BLOCK", reasons: ["Market-driver evidence symbol or timestamp does not match the core decision"], orderSubmitted: false };
+    return { contractVersion: "1.0", verdict: "BLOCK", reasons: ["Market-driver evidence symbol, asset class, analysis horizon or timestamp does not match the core decision"], orderSubmitted: false };
   }
   const driverAssessment = assessMarketDriverIntelligence(input.marketDriverEvidence, input.marketDriverPolicy);
   if (driverAssessment.status !== "READY") {
