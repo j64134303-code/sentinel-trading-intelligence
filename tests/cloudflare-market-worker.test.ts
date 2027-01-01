@@ -23,7 +23,7 @@ test("cloud Worker exposes read-only health and protects market data with bearer
 test("cloud Worker returns validated Biquote bid/ask research quote, never executable pricing",async()=>{
  await withFetch(async(input)=>{
   assert.match(String(input),/https:\/\/biquote\.io\/api\/EURUSD\?allowStale=false/);
-  return new Response(JSON.stringify({symbol:"EURUSD",bid:1.1,ask:1.1002,mid:1.1001,timestamp:"2026-12-31T17:59:53Z",quoteAgeSeconds:1,stale:false,marketState:"open",source:"test-feed"}),{status:200});
+  return new Response(JSON.stringify({symbol:"EURUSD",bid:1.1,ask:1.1002,mid:1.1001,timestamp:new Date(Date.now()-1_000).toISOString(),quoteAgeSeconds:1,stale:false,marketState:"open",source:"test-feed"}),{status:200});
  },async()=>{
   const response=await worker.fetch(new Request("https://sentinel.test/market/forex/quote?symbol=EUR/USD",{headers:auth}),env);
   const body=await response.json() as Record<string,unknown>;
@@ -47,6 +47,14 @@ test("cloud Worker validates Biquote candle requests and marks result research-o
   assert.equal(Array.isArray(body.candles),true);
   assert.equal((body.candles as Array<{complete:boolean}>).every(c=>c.complete),true);
  });
+});
+test("cloud Worker rejects stale and future source timestamps even when provider age claims fresh",async()=>{
+ for(const timestamp of [new Date(Date.now()-301_000).toISOString(),new Date(Date.now()+60_000).toISOString()]){
+  await withFetch(async()=>new Response(JSON.stringify({symbol:"EURUSD",bid:1.1,ask:1.1002,mid:1.1001,timestamp,quoteAgeSeconds:1,stale:false,marketState:"open"}),{status:200}),async()=>{
+   const response=await worker.fetch(new Request("https://sentinel.test/market/forex/quote?symbol=EUR/USD",{headers:auth}),env);
+   assert.equal(response.status,502);
+  });
+ }
 });
 test("cloud Worker rejects stale and closed Biquote quotes",async()=>{
  for(const patch of [{stale:true},{marketState:"closed"},{quoteAgeSeconds:400}]){
