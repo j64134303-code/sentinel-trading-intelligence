@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { assessForecastAccuracy, type ForecastAccuracyEvidence, type ForecastAccuracyPolicy } from "../src/market/forecast-accuracy.ts";
 const now = 2_000_000_000_000;
-const policy: ForecastAccuracyPolicy = { minimumSamples: 30, minimumSamplesPerClass: 10, minimumSamplesPerRegime: 30, minimumCoverage: 0.8, targetAccuracy: 0.95, targetMinimumRegimeAccuracy: 0.9, targetWilsonLowerBound: 0.9, targetMinimumClassRecall: 0.9, maximumBrierScore: 0.2, maximumLogLoss: 0.7 };
+const policy: ForecastAccuracyPolicy = { minimumSamples: 30, minimumSamplesPerClass: 10, minimumSamplesPerRegime: 30, minimumCoverage: 0.8, targetAccuracy: 0.95, targetMinimumRegimeAccuracy: 0.95, targetWilsonLowerBound: 0.95, targetMinimumClassRecall: 0.95, maximumBrierScore: 0.2, maximumLogLoss: 0.7 };
 function evidence(): ForecastAccuracyEvidence {
  const samples = Array.from({ length: 90 }, (_, i) => {
   const actual = (["UP", "DOWN", "FLAT"] as const)[i % 3]!;
