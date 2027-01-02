@@ -50,7 +50,7 @@ export class SentinelPaperTradingService {
   if (!consensus.safe || !consensus.consensusMid) return reject("Independent quote consensus failed",...consensus.reasons);
   const bookQuote=accepted.find(q=>q.providerId===book.providerId);
   if (!bookQuote || bookQuote.providerGroup!==book.providerGroup) return reject("Depth book provider is not one of the authenticated independent quote sources");
-  if (book.sequence!==bookQuote.sequence || book.eventAt!==bookQuote.eventAt || book.receivedAt!==bookQuote.receivedAt)
+  if (book.sequence!==bookQuote.sequence || book.eventAt!==bookQuote.eventAt)
    return reject("Depth book identity or chronology does not match authenticated provider observation");
   const canonical=canonicalBook(book);
   let signed=false;
