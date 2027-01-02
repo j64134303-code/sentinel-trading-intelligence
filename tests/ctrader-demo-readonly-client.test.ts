@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {CTraderDemoReadOnlyClient,CTraderOpenApiError,exchangeCTraderOAuthToken,type CTraderSocket,type CTraderSocketEvent} from "../src/execution/ctrader-demo-readonly-client.ts";
 import {CTRADER_OPEN_API_PAYLOAD} from "../src/execution/ctrader-openapi-json.ts";
 class FakeSocket implements CTraderSocket{
- readyState=0;sent:Record<string,unknown>[]=[];listeners=new Map<string,Set<(e:CTraderSocketEvent)=>void>>();
- constructor(private scenario:"ok"|"wrong-account"|"malformed-reconcile"="ok"){setTimeout(()=>{this.readyState=1;this.emit("open",{});},0);}
+ readyState=0;sent:Record<string,unknown>[]=[];listeners=new Map<string,Set<(e:CTraderSocketEvent)=>void>>();private scenario:"ok"|"wrong-account"|"malformed-reconcile";
+ constructor(scenario:"ok"|"wrong-account"|"malformed-reconcile"="ok"){this.scenario=scenario;setTimeout(()=>{this.readyState=1;this.emit("open",{});},0);}
  addEventListener(type:"open"|"message"|"error"|"close",fn:(e:CTraderSocketEvent)=>void){const s=this.listeners.get(type)??new Set();s.add(fn);this.listeners.set(type,s);}
  removeEventListener(type:"open"|"message"|"error"|"close",fn:(e:CTraderSocketEvent)=>void){this.listeners.get(type)?.delete(fn);}
  emit(type:string,event:CTraderSocketEvent){for(const fn of this.listeners.get(type)??[])fn(event);}
