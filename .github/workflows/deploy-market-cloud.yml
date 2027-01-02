@@ -36,3 +36,23 @@ jobs:
           SENTINEL_API_ACCESS_TOKEN: ${{ secrets.SENTINEL_API_ACCESS_TOKEN }}
         run: |
           printf '%s' "$SENTINEL_API_ACCESS_TOKEN" | npx --yes wrangler@4 secret put SENTINEL_API_ACCESS_TOKEN --config wrangler.toml
+
+      - name: Install optional OANDA live read-only credentials
+        env:
+          OANDA_TOKEN: ${{ secrets.OANDA_API_TOKEN }}
+          OANDA_ACCOUNT: ${{ secrets.OANDA_ACCOUNT_ID }}
+          OANDA_ENV: ${{ secrets.OANDA_ENVIRONMENT }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$OANDA_TOKEN" ] && [ -z "$OANDA_ACCOUNT" ] && [ -z "$OANDA_ENV" ]; then
+            echo "OANDA live read-only provider not configured; deployment remains Forex research-only."
+            exit 0
+          fi
+          test -n "$OANDA_TOKEN" || (echo "Missing OANDA_API_TOKEN" && exit 1)
+          test -n "$OANDA_ACCOUNT" || (echo "Missing OANDA_ACCOUNT_ID" && exit 1)
+          test "$OANDA_ENV" = "LIVE_READ_ONLY" || (echo "OANDA_ENVIRONMENT must be LIVE_READ_ONLY" && exit 1)
+          test "${#OANDA_TOKEN}" -ge 16 || (echo "OANDA_API_TOKEN is too short" && exit 1)
+          printf '%s' "$OANDA_TOKEN" | npx --yes wrangler@4 secret put OANDA_API_TOKEN --config wrangler.toml
+          printf '%s' "$OANDA_ACCOUNT" | npx --yes wrangler@4 secret put OANDA_ACCOUNT_ID --config wrangler.toml
+          printf '%s' "$OANDA_ENV" | npx --yes wrangler@4 secret put OANDA_ENVIRONMENT --config wrangler.toml
