@@ -57,3 +57,22 @@ test("round-trip costs charge commission and slippage once per side", () => {
   );
   assert.equal(Number(result.trades[0].costs.toFixed(4)), 0.0424);
 });
+
+test("entry candle is immediately checked for stop and target with stop-first ambiguity", () => {
+  const entryAmbiguous = [...bars.slice(0,3), {time:4,open:10.2,high:11.2,low:8.8,close:10.4}, bars[4]];
+  const result = runChronologicalBacktest(entryAmbiguous, visible =>
+    visible.length === 3 ? {side:"LONG",stopPrice:9,targetPrice:11} : null, config);
+  assert.equal(result.tradeCount, 1);
+  assert.equal(result.trades[0].entryTime, 4);
+  assert.equal(result.trades[0].exitTime, 4);
+  assert.equal(result.trades[0].exitReason, "STOP");
+  assert.equal(result.trades[0].exitPrice, 9);
+});
+
+test("a carried position exits at the opening price when the market gaps through its target", () => {
+  const gapBars = [...bars.slice(0,4), {time:5,open:11.2,high:11.4,low:11.1,close:11.3}];
+  const result = runChronologicalBacktest(gapBars, visible =>
+    visible.length === 3 ? {side:"LONG",stopPrice:9,targetPrice:11} : null, config);
+  assert.equal(result.trades[0].exitReason, "TARGET");
+  assert.equal(result.trades[0].exitPrice, 11.2);
+});
