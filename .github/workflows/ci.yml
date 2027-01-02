@@ -42,6 +42,9 @@ jobs:
       - name: Install dependencies without lifecycle scripts
         run: npm install --ignore-scripts --no-audit --no-fund
 
+      - name: Validate Cloudflare Worker and Durable Object bundle
+        run: npx --yes wrangler@4 deploy --dry-run --outdir /tmp/sentinel-worker-dry-run --config wrangler.toml
+
       - name: Build application
         run: npm run build
 
