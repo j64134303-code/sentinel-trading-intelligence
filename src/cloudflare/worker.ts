@@ -1,5 +1,6 @@
 import { OandaApiError } from "../execution/oanda-readonly-client.ts";
 import { OandaMarketDataProvider, type OandaGranularity, type ProviderCandle } from "../market/oanda-market-data-provider.ts";
+import { scanOpportunity } from "../market/opportunity-scanner.ts";
 import { EcbDataApiError, EcbStatisticalDataProvider } from "../market/ecb-statistical-data-provider.ts";
 
 interface Env { SENTINEL_API_ACCESS_TOKEN: string; OANDA_API_TOKEN?: string; OANDA_ACCOUNT_ID?: string; OANDA_ENVIRONMENT?: "LIVE_READ_ONLY"; }
@@ -36,17 +37,29 @@ export default {
   const authorization=request.headers.get("authorization")??"";
   const supplied=authorization.startsWith("Bearer ")?authorization.slice(7):"";
   if(!supplied||!constantTimeEqual(supplied,env.SENTINEL_API_ACCESS_TOKEN))return json({error:"unauthorized"},401);
-  if(url.pathname==="/market/oanda/quote"||url.pathname==="/market/oanda/candles"){
+  if(url.pathname==="/market/oanda/quote"||url.pathname==="/market/oanda/candles"||url.pathname==="/market/oanda/scan"){
    if(!env.OANDA_API_TOKEN||env.OANDA_API_TOKEN.length<16||!env.OANDA_ACCOUNT_ID||!/^[A-Za-z0-9_-]{3,128}$/.test(env.OANDA_ACCOUNT_ID)||env.OANDA_ENVIRONMENT!=="LIVE_READ_ONLY")return json({error:"oanda_live_read_only_not_configured"},503);
    const instrument=(url.searchParams.get("instrument")??"").toUpperCase();
    if(!/^[A-Z0-9_]{3,32}$/.test(instrument))return json({error:"invalid_oanda_instrument"},400);
    try{
     const provider=new OandaMarketDataProvider({environment:"LIVE_READ_ONLY",token:env.OANDA_API_TOKEN});
-    if(url.pathname==="/market/oanda/quote"){
+    if(url.pathname==="/market/oanda/quote"||url.pathname==="/market/oanda/scan"){
      const now=Date.now(),quote=await provider.quote(env.OANDA_ACCOUNT_ID,instrument,now);
      const age=now-quote.eventAt;
      if(age< -500||age>5_000)return json({error:"stale_or_future_oanda_quote",quoteAgeMs:age},502);
-     return json({status:"LIVE_READ_ONLY",executionEligible:false,providerId:quote.providerId,independenceGroup:quote.providerGroup,instrument:quote.symbol,bid:quote.bid,ask:quote.ask,mid:(quote.bid+quote.ask)/2,spread:quote.ask-quote.bid,eventAt:quote.eventAt,receivedAt:quote.receivedAt,quoteAgeMs:age,marketState:"TRADEABLE",priceType:"OANDA_ACCOUNT_LIVE_PRICING"});
+     if(url.pathname==="/market/oanda/quote")return json({status:"LIVE_READ_ONLY",executionEligible:false,providerId:quote.providerId,independenceGroup:quote.providerGroup,instrument:quote.symbol,bid:quote.bid,ask:quote.ask,mid:(quote.bid+quote.ask)/2,spread:quote.ask-quote.bid,eventAt:quote.eventAt,receivedAt:quote.receivedAt,quoteAgeMs:age,marketState:"TRADEABLE",priceType:"OANDA_ACCOUNT_LIVE_PRICING"});
+     const granularity=(url.searchParams.get("granularity")??"M5") as OandaGranularity;
+     const supported=["M1","M2","M4","M5","M10","M15","M30","H1","H2","H3","H4","H6","H8","H12","D","W"];
+     const countText=url.searchParams.get("count")??"120";
+     if(!supported.includes(granularity)||!/^\\d{1,3}$/.test(countText))return json({error:"invalid_oanda_scan_request"},400);
+     const count=Number(countText);if(count<30||count>500)return json({error:"invalid_oanda_scan_count"},400);
+     const candles=await provider.candles(instrument,granularity,count);
+     const complete=candles.filter(x=>x.complete);
+     const duration:Record<string,number>={M1:60_000,M2:120_000,M4:240_000,M5:300_000,M10:600_000,M15:900_000,M30:1_800_000,H1:3_600_000,H2:7_200_000,H3:10_800_000,H4:14_400_000,H6:21_600_000,H8:28_800_000,H12:43_200_000,D:86_400_000,W:604_800_000};
+     const latest=complete.at(-1);
+     if(complete.length<30||!latest||now-latest.time>duration[granularity]!*3||latest.time>now+500)return json({status:"NO_TRADE",executionEligible:false,reason:"Insufficient or stale completed broker candles",instrument,granularity,completeCandles:complete.length});
+     const opportunity=scanOpportunity({instrument:quote.symbol,time:new Date(quote.eventAt).toISOString(),bid:quote.bid,ask:quote.ask,tradeable:true},complete.map(x=>({time:new Date(x.time).toISOString(),open:x.open,high:x.high,low:x.low,close:x.close})),now,{maxQuoteAgeMs:5_000});
+     return json({status:"LIVE_SCREENED_SINGLE_SOURCE",executionEligible:false,accuracyClaim:false,providerId:provider.providerId,instrument,granularity,quoteAgeMs:age,completedCandles:complete.length,opportunity,limitations:["This is a deterministic technical screening heuristic, not a trained predictive model or a 95-98% accuracy claim.","Only one broker price source is used; independent-source consensus and the mandatory market-driver evidence gate are not satisfied.","The result is not an order, trade instruction or execution authorisation."]});
     }
     const granularity=(url.searchParams.get("granularity")??"M5") as OandaGranularity;
     const supported=["M1","M2","M4","M5","M10","M15","M30","H1","H2","H3","H4","H6","H8","H12","D","W"];
