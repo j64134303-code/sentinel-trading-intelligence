@@ -42,6 +42,19 @@ export class CTraderTokenVault {
     }finally{this.#refreshInFlight=null;}
   }
 
+  /** Internal-only Durable Object fetch interface; the namespace is Workers-bound, not public. */
+  async fetch(request:Request):Promise<Response>{
+    if(request.method!=="POST"||new URL(request.url).pathname!=="/refresh")return new Response("not_found",{status:404});
+    let body:unknown;try{body=await request.json();}catch{return new Response("invalid_request",{status:400});}
+    if(!body||typeof body!=="object")return new Response("invalid_request",{status:400});
+    const input=body as Record<string,unknown>;
+    if(typeof input.clientId!=="string"||typeof input.clientSecret!=="string"||typeof input.bootstrapRefreshToken!=="string")return new Response("invalid_request",{status:400});
+    try{
+      const tokens=await this.getValidTokens(input.clientId,input.clientSecret,input.bootstrapRefreshToken);
+      return new Response(JSON.stringify(tokens),{status:200,headers:{"content-type":"application/json","cache-control":"no-store"}});
+    }catch{return new Response("token_refresh_failed",{status:503,headers:{"cache-control":"no-store"}});}
+  }
+
   /** Exposes only non-secret health metadata; token material is never returned. */
   async getStatus(now=Date.now()):Promise<{configured:boolean;expiresAt:number|null;refreshRequired:boolean}>{
     const current=await this.#storage.get<StoredTokenBundle>("token_bundle");
