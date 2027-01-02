@@ -13,6 +13,8 @@ export interface Candle {
 
 export interface PriceSource {
   id: string;
+  /** Vendor/venue ownership group; distinct IDs from one provider do not count as independent. */
+  independenceGroup: string;
   bid: number;
   ask: number;
   observedAt: number;
