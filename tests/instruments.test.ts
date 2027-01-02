@@ -44,3 +44,17 @@ test("fundamental validation cannot be misapplied to forex", () => {
   },{...stock,symbol:"EURUSD",assetClass:"FOREX"},100,1000);
   assert.ok(errors.some(error => error.includes("only applicable")));
 });
+
+test("instrument validation rejects unknown enums and non-boolean permissions", () => {
+  assert.ok(validateInstrument({...stock,assetClass:"FX" as InstrumentSpec["assetClass"]},100).some(x=>x.includes("Asset class")));
+  assert.ok(validateInstrument({...stock,tradingSession:"24H" as InstrumentSpec["tradingSession"]},100).some(x=>x.includes("Trading session")));
+  assert.ok(validateInstrument({...stock,shortSellingAllowed:"yes" as unknown as boolean},100).some(x=>x.includes("Short-selling")));
+  assert.ok(validateInstrument({...stock,fractionalQuantityAllowed:1 as unknown as boolean},100).some(x=>x.includes("Fractional-quantity")));
+});
+test("non-fractional instruments require integer quantity boundaries", () => {
+  assert.ok(validateInstrument({...stock,fractionalQuantityAllowed:false,minQuantity:0.5},100).some(x=>x.includes("integer minimum")));
+  assert.deepEqual(validateInstrument({...stock,fractionalQuantityAllowed:false,minQuantity:1,quantityStep:1},100),[]);
+});
+test("instrument validation rejects invalid validation clock", () => {
+  assert.ok(validateInstrument(stock,Number.NaN).some(x=>x.includes("validation time")));
+});
