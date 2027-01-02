@@ -182,3 +182,48 @@ test("OANDA account-summary endpoint rejects missing credentials and invalid acc
  const invalid=await worker.fetch(new Request("https://sentinel.test/market/oanda/account-summary",{headers:auth}),badEnv);
  assert.equal(invalid.status,503);
 });
+
+
+test("OANDA account-state endpoint reconciles account counts with actual open trades, positions and pending orders",async()=>{
+ const seen:string[]=[];
+ await withFetch(async(input,init)=>{
+  assert.equal(init?.method,"GET");
+  const url=new URL(String(input));seen.push(url.pathname);
+  if(url.pathname.endsWith("/summary"))return new Response(JSON.stringify({account:{id:liveOandaEnv.OANDA_ACCOUNT_ID,currency:"USD",balance:"10000",NAV:"10100",marginAvailable:"9000",marginUsed:"1100",openTradeCount:1,openPositionCount:1,pendingOrderCount:1}}),{status:200});
+  if(url.pathname.endsWith("/openTrades"))return new Response(JSON.stringify({trades:[{id:"t1",instrument:"EUR_USD",currentUnits:"1000",price:"1.1",openTime:"2027-01-02T08:00:00Z",unrealizedPL:"5",state:"OPEN"}]}),{status:200});
+  if(url.pathname.endsWith("/openPositions"))return new Response(JSON.stringify({positions:[{instrument:"EUR_USD",long:{units:"1000",averagePrice:"1.1",unrealizedPL:"5"},short:{units:"0"}}]}),{status:200});
+  if(url.pathname.endsWith("/pendingOrders"))return new Response(JSON.stringify({orders:[{id:"o1",type:"LIMIT",instrument:"GBP_USD",units:"500",price:"1.25",createTime:"2027-01-02T08:00:00Z",state:"PENDING"}]}),{status:200});
+  throw new Error("unexpected OANDA endpoint");
+ },async()=>{
+  const response=await worker.fetch(new Request("https://sentinel.test/market/oanda/account-state",{headers:auth}),liveOandaEnv);
+  const body=await response.json() as Record<string,any>;
+  assert.equal(response.status,200);
+  assert.equal(body.status,"LIVE_ACCOUNT_STATE_READ_ONLY");
+  assert.equal(body.executionEligible,false);
+  assert.equal(body.countsMatch,true);
+  assert.equal(body.openTrades.length,1);
+  assert.equal(body.openPositions.length,1);
+  assert.equal(body.pendingOrders.length,1);
+  assert.equal(body.useForSizing,false);
+  assert.equal(seen.length,4);
+ });
+});
+
+test("OANDA account-state endpoint reports count mismatches and fails closed on missing credentials",async()=>{
+ const missing=await worker.fetch(new Request("https://sentinel.test/market/oanda/account-state",{headers:auth}),env);
+ assert.equal(missing.status,503);
+ await withFetch(async(input)=>{
+  const path=new URL(String(input)).pathname;
+  if(path.endsWith("/summary"))return new Response(JSON.stringify({account:{id:liveOandaEnv.OANDA_ACCOUNT_ID,currency:"USD",balance:"10000",NAV:"10000",marginAvailable:"10000",marginUsed:"0",openTradeCount:1,openPositionCount:0,pendingOrderCount:0}}),{status:200});
+  if(path.endsWith("/openTrades"))return new Response(JSON.stringify({trades:[]}),{status:200});
+  if(path.endsWith("/openPositions"))return new Response(JSON.stringify({positions:[]}),{status:200});
+  return new Response(JSON.stringify({orders:[]}),{status:200});
+ },async()=>{
+  const response=await worker.fetch(new Request("https://sentinel.test/market/oanda/account-state",{headers:auth}),liveOandaEnv);
+  const body=await response.json() as Record<string,unknown>;
+  assert.equal(response.status,200);
+  assert.equal(body.status,"ACCOUNT_STATE_MISMATCH");
+  assert.equal(body.countsMatch,false);
+  assert.equal(body.executionEligible,false);
+ });
+});
