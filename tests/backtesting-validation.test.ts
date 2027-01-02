@@ -69,3 +69,22 @@ test("rejects overlapping held-out folds",()=>{
     minimumProfitableFoldPct:0,maximumMedianDrawdownPct:100
   }),/stepBars must be at least testBars/);
 });
+
+
+test("walk-forward strategy receives full warm-up history but can trade only in the held-out window", () => {
+  const result = runWalkForwardValidation(bars, training => {
+    const warmupLength = training.length;
+    return visible => visible.length === warmupLength
+      ? {side:"LONG",stopPrice:visible[visible.length-1]!.close-2,targetPrice:visible[visible.length-1]!.close+100}
+      : null;
+  },config,{
+    trainingBars:10,testBars:5,stepBars:5,minimumTradesPerFold:1,minimumFolds:3,
+    minimumProfitableFoldPct:0,maximumMedianDrawdownPct:100
+  });
+  assert.equal(result.status,"PASS");
+  assert.equal(result.folds.length,4);
+  for (const fold of result.folds) {
+    assert.equal(fold.result.tradeCount,1);
+    assert.equal(fold.result.trades[0]!.entryTime,bars[fold.testStart]!.time);
+  }
+});
