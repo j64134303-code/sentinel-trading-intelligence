@@ -81,10 +81,10 @@ export class CTraderDemoReadOnlyClient {
    const matched=granted.find(x=>isRecord(x)&&accountId(x.ctidTraderAccountId)===this.#accountId);
    if(!matched)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","Configured cTrader account is not in the OAuth-granted account list");
    if(isRecord(matched)&&matched.isLive===true)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","Live cTrader accounts are forbidden by this demo-only connector");
-   const auth=await this.#request(CTRADER_OPEN_API_PAYLOAD.ACCOUNT_AUTH_REQ,CTRADER_OPEN_API_PAYLOAD.ACCOUNT_AUTH_RES,{ctidTraderAccountId:this.#accountId,accessToken:this.#accessToken});
+   const auth=await this.#request(CTRADER_OPEN_API_PAYLOAD.ACCOUNT_AUTH_REQ,CTRADER_OPEN_API_PAYLOAD.ACCOUNT_AUTH_RES,{ctidTraderAccountId:Number(this.#accountId),accessToken:this.#accessToken});
    this.#assertNoProviderError(auth,"cTrader account authentication failed");
    if(accountId(auth.payload.ctidTraderAccountId)!==this.#accountId)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","cTrader authenticated a different account");
-   const traderRes=await this.#request(CTRADER_OPEN_API_PAYLOAD.TRADER_REQ,CTRADER_OPEN_API_PAYLOAD.TRADER_RES,{ctidTraderAccountId:this.#accountId});
+   const traderRes=await this.#request(CTRADER_OPEN_API_PAYLOAD.TRADER_REQ,CTRADER_OPEN_API_PAYLOAD.TRADER_RES,{ctidTraderAccountId:Number(this.#accountId)});
    this.#assertNoProviderError(traderRes,"cTrader trader snapshot failed");
    if(accountId(traderRes.payload.ctidTraderAccountId)!==this.#accountId||!isRecord(traderRes.payload.trader))throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader trader snapshot identity or body is invalid");
    const reconciliation=await this.#request(CTRADER_OPEN_API_PAYLOAD.RECONCILE_REQ,CTRADER_OPEN_API_PAYLOAD.RECONCILE_RES,{ctidTraderAccountId:this.#accountId,returnProtectionOrders:true});
