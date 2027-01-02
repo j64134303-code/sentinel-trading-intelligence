@@ -88,3 +88,16 @@ test("failed provider refresh never overwrites the last durable refresh token",a
   const stored=await storage.get<{refreshToken:string}>("token_bundle");assert.equal(stored?.refreshToken,"old-refresh");
  }finally{globalThis.fetch=original;}
 });
+
+
+test("cTrader vault only selects an explicitly OAuth-granted demo account",async()=>{
+ const storage=new MemoryStorage();const vault=new CTraderTokenVault({storage},{});
+ await vault.saveGrantedAccounts([{ctidTraderAccountId:"1234567890123",isLive:false},{ctidTraderAccountId:"1234567890124",isLive:true}]);
+ await assert.rejects(vault.selectDemoAccount("1234567890124"));
+ await assert.rejects(vault.selectDemoAccount("1234567890125"));
+ const selected=await vault.selectDemoAccount("1234567890123");
+ assert.deepEqual(selected,{selected:true,accountId:"1234567890123"});
+ assert.equal(await vault.getSelectedDemoAccount(),"1234567890123");
+ await vault.saveGrantedAccounts([{ctidTraderAccountId:"1234567890124",isLive:true}]);
+ assert.equal(await vault.getSelectedDemoAccount(),null);
+});
