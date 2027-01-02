@@ -62,9 +62,13 @@ export function runWalkForwardValidation(
   while (testStart + config.testBars <= bars.length) {
     const testEnd = testStart + config.testBars;
     const trainingWindow = bars.slice(0, testStart);
-    const testWindow = bars.slice(testStart - 1, testEnd);
-    const foldStrategy = trainStrategy(trainingWindow, folds.length + 1);
-    const result = runChronologicalBacktest(testWindow, foldStrategy, backtest);
+    // Keep the complete past available for indicator warm-up, but gate the
+    // strategy until the first held-out bar so no training-period trade counts.
+    const testWindowWithWarmup = bars.slice(0, testEnd);
+    const trainedStrategy = trainStrategy(trainingWindow, folds.length + 1);
+    const foldStrategy: HistoricalStrategy = visibleBars =>
+      visibleBars.length < testStart ? null : trainedStrategy(visibleBars);
+    const result = runChronologicalBacktest(testWindowWithWarmup, foldStrategy, backtest);
     folds.push({
       index: folds.length + 1,
       trainStart: 0,
