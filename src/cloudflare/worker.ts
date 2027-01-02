@@ -51,7 +51,7 @@ export default {
     const granularity=(url.searchParams.get("granularity")??"M5") as OandaGranularity;
     const supported=["M1","M2","M4","M5","M10","M15","M30","H1","H2","H3","H4","H6","H8","H12","D","W"];
     const countText=url.searchParams.get("count")??"120";
-    if(!supported.includes(granularity)||!/^\\d{1,3}$/.test(countText))return json({error:"invalid_oanda_candle_request"},400);
+    if(!supported.includes(granularity)||!/^\d{1,3}$/.test(countText))return json({error:"invalid_oanda_candle_request"},400);
     const count=Number(countText);if(count<30||count>500)return json({error:"invalid_oanda_candle_count"},400);
     const candles:ProviderCandle[]=await provider.candles(instrument,granularity,count);
     if(candles.length===0)return json({error:"oanda_returned_no_candles"},502);
