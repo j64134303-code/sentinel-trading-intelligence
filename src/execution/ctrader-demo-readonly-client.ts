@@ -41,7 +41,7 @@ export async function exchangeCTraderOAuthToken(input:{clientId:string;clientSec
  if(input.grantType==="authorization_code"){url.searchParams.set("code",input.code!);url.searchParams.set("redirect_uri",input.redirectUri!);}
  else url.searchParams.set("refresh_token",input.refreshToken!);
  let response:Response;
- try{response=await (input.fetchImpl??fetch)(url,{method:"GET",headers:{Accept:"application/json"},signal:AbortSignal.timeout(10000)});}
+ try{response=await (input.fetchImpl??fetch)(url,{method:input.grantType==="refresh_token"?"POST":"GET",headers:{Accept:"application/json"},signal:AbortSignal.timeout(10000)});}
  catch{throw new CTraderOpenApiError("TRANSPORT","cTrader OAuth token service could not be reached");}
  if(!response.ok)throw new CTraderOpenApiError(response.status===401||response.status===403?"AUTHENTICATION":"PROVIDER","cTrader OAuth token exchange was rejected");
  let body:unknown;try{body=await response.json();}catch{throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader OAuth response was not valid JSON");}
