@@ -20,6 +20,39 @@ test("cloud Worker exposes read-only health and protects market data with bearer
  const mutation=await worker.fetch(new Request("https://sentinel.test/health",{method:"POST",headers:auth}),env);
  assert.equal(mutation.status,405);
 });
+test("Twelve Data Worker endpoints are protected, midpoint-only and research-only",async()=>{
+ const twelveEnv={...env,TWELVE_DATA_API_KEY:"test-twelve-data-key"};
+ const unauthorized=await worker.fetch(new Request("https://sentinel.test/market/twelve-data/quote?symbol=EUR/USD"),twelveEnv);
+ assert.equal(unauthorized.status,401);
+ const missing=await worker.fetch(new Request("https://sentinel.test/market/twelve-data/quote?symbol=EUR/USD",{headers:auth}),env);
+ assert.equal(missing.status,503);
+ await withFetch(async(input,init)=>{
+  const url=new URL(String(input));
+  assert.equal(url.hostname,"api.twelvedata.com");
+  assert.equal(url.pathname,"/quote");
+  assert.equal(new Headers(init?.headers).get("Authorization"),"apikey test-twelve-data-key");
+  return new Response(JSON.stringify({symbol:"EUR/USD",datetime:new Date().toISOString().replace("T"," ").slice(0,19),close:"1.10025"}),{status:200});
+ },async()=>{
+  const response=await worker.fetch(new Request("https://sentinel.test/market/twelve-data/quote?symbol=EUR/USD",{headers:auth}),twelveEnv);
+  const body=await response.json() as Record<string,unknown>;
+  assert.equal(response.status,200);
+  assert.equal(body.status,"RESEARCH_ONLY");
+  assert.equal(body.executionEligible,false);
+  assert.equal(body.midpoint,1.10025);
+  assert.equal(body.priceType,"AGGREGATED_MIDPOINT");
+  assert.equal("bid" in body,false);
+  assert.equal("ask" in body,false);
+ });
+});
+test("Twelve Data Worker rejects invalid intervals before provider access",async()=>{
+ let calls=0;
+ await withFetch(async()=>{calls++;return new Response("{}",{status:200});},async()=>{
+  const response=await worker.fetch(new Request("https://sentinel.test/market/twelve-data/candles?symbol=EUR/USD&granularity=M2&count=30",{headers:auth}),{...env,TWELVE_DATA_API_KEY:"test-twelve-data-key"});
+  assert.equal(response.status,400);
+  assert.equal(calls,0);
+ });
+});
+
 test("cloud Worker returns validated Biquote bid/ask research quote, never executable pricing",async()=>{
  await withFetch(async(input)=>{
   assert.match(String(input),/https:\/\/biquote\.io\/api\/EURUSD\?allowStale=false/);
