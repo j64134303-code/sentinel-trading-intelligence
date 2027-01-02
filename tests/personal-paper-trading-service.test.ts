@@ -15,16 +15,16 @@ const registrations:FeedProviderRegistration[]=[
  {providerId:"feed-b",independenceGroup:"vendor-b",authMode:"SIGNED_MESSAGE",enabled:true,allowedSymbols:["EURUSD"],maxMessagesPerMinute:20,maxReceiveLatencyMs:1000,requireSequence:true}
 ];
 const quotes=():AuthenticatedMarketMessage[]=>[
- {providerId:"feed-a",symbol:"EURUSD",bid:99.9,ask:100.1,eventAt:9000,receivedAt:9500,sequence:7,authenticationProof:"signed"},
- {providerId:"feed-b",symbol:"EURUSD",bid:99.9,ask:100.1,eventAt:9000,receivedAt:9500,sequence:7,authenticationProof:"signed"}
+ {providerId:"feed-a",symbol:"EURUSD",bid:99.9,ask:100.1,eventAt:9000,sequence:7,authenticationProof:"signed"},
+ {providerId:"feed-b",symbol:"EURUSD",bid:99.9,ask:100.1,eventAt:9000,sequence:7,authenticationProof:"signed"}
 ];
-const depth=():PaperBookSnapshot=>({snapshotId:"depth-1",providerId:"feed-a",providerGroup:"vendor-a",symbol:"EURUSD",eventAt:9000,receivedAt:9500,sequence:7,authenticationProof:"signed",bids:[{price:99.9,quantity:10}],asks:[{price:100.1,quantity:5}]});
+const depth=():PaperBookSnapshot=>({snapshotId:"depth-1",providerId:"feed-a",providerGroup:"vendor-a",symbol:"EURUSD",eventAt:9000,sequence:7,authenticationProof:"signed",bids:[{price:99.9,quantity:10}],asks:[{price:100.1,quantity:5}]});
 const order=(o:Partial<PaperIOCOrder>={}):PaperIOCOrder=>({orderId:proposal.proposalId,strategyId:proposal.strategyId,symbol:proposal.symbol,side:proposal.side,quantity:proposal.quantity,limitPrice:proposal.entryPrice,submittedAt:proposal.createdAt,arrivalAt:9700,...o});
 const riskContext:TradeRiskContext={account:{equity:10_000,freeMargin:9_000,dailyDrawdownPct:0.5,aggregateOpenRiskPct:0.2,openPositions:0,proposedRiskPct:0.5},snapshot:{symbol:"EURUSD",observedAt:9_900,candles:[],sources:[{id:"source-a",independenceGroup:"vendor-a",bid:1.0999,ask:1.1001,observedAt:9_900},{id:"source-b",independenceGroup:"vendor-b",bid:1.0999,ask:1.1001,observedAt:9_900}],spreadBps:2,eventRisk:0.1}};
 const policy:PaperTradingPolicy={quotePolicy:{maxAgeMs:5000,maxFutureSkewMs:500,maxCrossSourceSkewMs:1500,maxDeviationBps:8,minimumIndependentGroups:2},executionPolicy:{maxBookAgeMs:2000,maxFutureSkewMs:100,maximumLevels:5,adverseSlippageBps:2,commissionBps:1},maxBookQuoteDeviationBps:1};
 function setup(journal:PaperJournal={record:async()=> "RECORDED"}) {
  const auth:FeedAuthenticator={verify:async x=>x.proof==="signed"};
- const intake=new AuthenticatedMarketFeedIntake(auth,{quotePolicy:policy.quotePolicy,maxClockSkewMs:500,maxReceiveLatencyMs:1000,maxMessagesPerMinute:20,maxConsecutiveAuthFailures:3},registrations);
+ const intake=new AuthenticatedMarketFeedIntake(auth,{quotePolicy:policy.quotePolicy,maxReceiveLatencyMs:1000,maxMessagesPerMinute:20,maxConsecutiveAuthFailures:3},registrations,undefined,{now:()=>now});
  const paper=new SentinelPaperTradingService(intake,auth,journal,policy);
  return new SentinelPersonalPaperTradingService(paper);
 }
