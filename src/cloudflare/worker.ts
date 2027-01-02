@@ -1,7 +1,8 @@
-import type { OandaGranularity, ProviderCandle } from "../market/oanda-market-data-provider.ts";
+import { OandaApiError } from "../execution/oanda-readonly-client.ts";
+import { OandaMarketDataProvider, type OandaGranularity, type ProviderCandle } from "../market/oanda-market-data-provider.ts";
 import { EcbDataApiError, EcbStatisticalDataProvider } from "../market/ecb-statistical-data-provider.ts";
 
-interface Env { SENTINEL_API_ACCESS_TOKEN: string; }
+interface Env { SENTINEL_API_ACCESS_TOKEN: string; OANDA_API_TOKEN?: string; OANDA_ACCOUNT_ID?: string; OANDA_ENVIRONMENT?: "LIVE_READ_ONLY"; }
 type JsonRecord = Record<string, unknown>;
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const record=(v:unknown):v is JsonRecord=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -28,12 +29,38 @@ export default {
   // Public, read-only health check. Market-data routes remain bearer-protected.
   if(url.pathname==="/health"){
    const configured=!!env?.SENTINEL_API_ACCESS_TOKEN&&env.SENTINEL_API_ACCESS_TOKEN.length>=32;
-   return json({status:configured?"ok":"degraded",service:"sentinel-market-cloud",provider:"biquote",authenticationRequired:true,tradingEnabled:false},configured?200:503);
+   const oandaConfigured=!!env?.OANDA_API_TOKEN&&env.OANDA_API_TOKEN.length>=16&&!!env?.OANDA_ACCOUNT_ID&&/^[A-Za-z0-9_-]{3,128}$/.test(env.OANDA_ACCOUNT_ID)&&env?.OANDA_ENVIRONMENT==="LIVE_READ_ONLY";
+   return json({status:configured?"ok":"degraded",service:"sentinel-market-cloud",providers:{biquote:"PUBLIC_INDICATIVE_RESEARCH",oanda:oandaConfigured?"CONFIGURED_LIVE_READ_ONLY":"NOT_CONFIGURED"},authenticationRequired:true,tradingEnabled:false},configured?200:503);
   }
   if(!env?.SENTINEL_API_ACCESS_TOKEN||env.SENTINEL_API_ACCESS_TOKEN.length<32)return json({error:"service_not_configured"},503);
   const authorization=request.headers.get("authorization")??"";
   const supplied=authorization.startsWith("Bearer ")?authorization.slice(7):"";
   if(!supplied||!constantTimeEqual(supplied,env.SENTINEL_API_ACCESS_TOKEN))return json({error:"unauthorized"},401);
+  if(url.pathname==="/market/oanda/quote"||url.pathname==="/market/oanda/candles"){
+   if(!env.OANDA_API_TOKEN||env.OANDA_API_TOKEN.length<16||!env.OANDA_ACCOUNT_ID||!/^[A-Za-z0-9_-]{3,128}$/.test(env.OANDA_ACCOUNT_ID)||env.OANDA_ENVIRONMENT!=="LIVE_READ_ONLY")return json({error:"oanda_live_read_only_not_configured"},503);
+   const instrument=(url.searchParams.get("instrument")??"").toUpperCase();
+   if(!/^[A-Z0-9_]{3,32}$/.test(instrument))return json({error:"invalid_oanda_instrument"},400);
+   try{
+    const provider=new OandaMarketDataProvider({environment:"LIVE_READ_ONLY",token:env.OANDA_API_TOKEN});
+    if(url.pathname==="/market/oanda/quote"){
+     const now=Date.now(),quote=await provider.quote(env.OANDA_ACCOUNT_ID,instrument,now);
+     const age=now-quote.eventAt;
+     if(age< -500||age>5_000)return json({error:"stale_or_future_oanda_quote",quoteAgeMs:age},502);
+     return json({status:"LIVE_READ_ONLY",executionEligible:false,providerId:quote.providerId,independenceGroup:quote.providerGroup,instrument:quote.symbol,bid:quote.bid,ask:quote.ask,mid:(quote.bid+quote.ask)/2,spread:quote.ask-quote.bid,eventAt:quote.eventAt,receivedAt:quote.receivedAt,quoteAgeMs:age,marketState:"TRADEABLE",priceType:"OANDA_ACCOUNT_LIVE_PRICING"});
+    }
+    const granularity=(url.searchParams.get("granularity")??"M5") as OandaGranularity;
+    const supported=["M1","M2","M4","M5","M10","M15","M30","H1","H2","H3","H4","H6","H8","H12","D","W"];
+    const countText=url.searchParams.get("count")??"120";
+    if(!supported.includes(granularity)||!/^\\d{1,3}$/.test(countText))return json({error:"invalid_oanda_candle_request"},400);
+    const count=Number(countText);if(count<30||count>500)return json({error:"invalid_oanda_candle_count"},400);
+    const candles:ProviderCandle[]=await provider.candles(instrument,granularity,count);
+    if(candles.length===0)return json({error:"oanda_returned_no_candles"},502);
+    return json({status:"LIVE_READ_ONLY",executionEligible:false,providerId:provider.providerId,instrument,granularity,candles,receivedAt:Date.now(),volumeNote:"OANDA candle volume is provider-reported activity; it is not a consolidated global market volume."});
+   }catch(error){
+    if(error instanceof OandaApiError){const status=error.category==="UNAUTHENTICATED"?401:error.category==="NOT_FOUND"?404:error.category==="RATE_LIMITED"?429:error.category==="INVALID_RESPONSE"?502:503;return json({error:error.category,message:error.message},status);}
+    return json({error:"oanda_market_data_unavailable"},503);
+   }
+  }
   if(url.pathname==="/macro/ecb/observations"){
    const flow=url.searchParams.get("flow")??"";
    const key=url.searchParams.get("key")??"";
