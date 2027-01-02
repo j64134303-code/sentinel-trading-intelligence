@@ -56,6 +56,28 @@ test("final provider decision route never treats a scanner candidate as authoriz
 });
 
 
+
+test("missing provider contexts reject actual WATCH candidates after the shared scan",async()=>{
+ const candidateBars:ProviderCandle[]=Array.from({length:40},(_,i)=>{
+  const p=1.097+i*0.0001;
+  const close=i===39?p+0.0003:p;
+  return {time:now-(40-i)*60_000,open:p-0.00004,high:Math.max(p+0.00005,close+0.00005),low:p-0.0001,close,volume:100,complete:true};
+ });
+ const candidateProvider=(id:string,group:string,bid:number):MarketDataProvider=>{
+  const base=provider(id,group,bid);
+  return {...base,async candles(){return candidateBars;}};
+ };
+ const sources=[
+  {provider:candidateProvider("candidate-a","candidate-venue-a",1.1014),accountId:"candidate-account-A"},
+  {provider:candidateProvider("candidate-b","candidate-venue-b",1.10142),accountId:"candidate-account-B"}
+ ];
+ const result=await evaluateAcrossProviders(sources,request,{});
+ assert.equal(result.status,"NO_TRADE");
+ assert.equal(result.providerConsensusSafe,true);
+ assert.equal(result.decisions.length,0);
+ assert.equal(result.rejectedProviders.length,2);
+ assert.ok(result.rejectedProviders.every(x=>/context is missing/.test(x.reason)));
+});
 test("final decision pipeline reads each provider quote and candle snapshot exactly once",async()=>{
  const counts={quoteA:0,candlesA:0,quoteB:0,candlesB:0};
  const wrap=(id:string,group:string,bid:number,key:"A"|"B"):MarketDataProvider=>{
