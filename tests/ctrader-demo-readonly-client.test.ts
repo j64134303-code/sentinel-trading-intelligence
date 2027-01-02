@@ -24,11 +24,11 @@ class FakeSocket implements CTraderSocket{
  }
  close(){this.readyState=3;this.emit("close",{});}
 }
-const options={clientId:"client-id",clientSecret:"client-secret",accessToken:"access-token",accountId:"1234567890123",timeoutMs:1000,now:()=>123456};
+const options={clientId:"client-id",clientSecret:"client-secret",accessToken:"access-token",accountId:"1234567890123",timeoutMs:1000,now:()=>1700000000000};
 test("performs demo-only app auth, account discovery, account auth and read-only reconciliation",async()=>{
  let socket:FakeSocket|undefined;const c=new CTraderDemoReadOnlyClient({...options,socketFactory:()=>socket=new FakeSocket()});
  const snapshot=await c.connectAndReconcile();
- assert.equal(snapshot.environment,"DEMO");assert.equal(snapshot.authenticated,true);assert.equal(snapshot.permissionScope,"SCOPE_VIEW");assert.deepEqual(snapshot.positions,[]);assert.deepEqual(snapshot.pendingOrders,[]);assert.equal(snapshot.observedAt,123456);
+ assert.equal(snapshot.environment,"DEMO");assert.equal(snapshot.authenticated,true);assert.equal(snapshot.permissionScope,"SCOPE_VIEW");assert.deepEqual(snapshot.positions,[]);assert.deepEqual(snapshot.pendingOrders,[]);assert.equal(snapshot.observedAt,1700000000000);
  assert.deepEqual(socket?.sent.map(x=>x.payloadType),[2100,2149,2102,2121,2124]);
  const authPayload=socket?.sent[2]?.payload as Record<string,unknown>;const traderPayload=socket?.sent[3]?.payload as Record<string,unknown>;const reconcilePayload=socket?.sent[4]?.payload as Record<string,unknown>;
  assert.equal(typeof authPayload.ctidTraderAccountId,"number");assert.equal(authPayload.ctidTraderAccountId,1234567890123);
@@ -66,7 +66,7 @@ test("discovers broker symbols and receives normalized read-only bid/ask spot ev
  let quote:unknown;
  await c.subscribeToSpots([1],q=>{quote=q;});
  await new Promise(resolve=>setTimeout(resolve,0));
- assert.deepEqual(quote,{accountId:"1234567890123",symbolId:1,bid:1.1,ask:1.1001,timestamp:1700000000000,receivedAt:123456});
+ assert.deepEqual(quote,{accountId:"1234567890123",symbolId:1,bid:1.1,ask:1.1001,timestamp:1700000000000,receivedAt:1700000000000});
  c.close();
 });
 test("does not allow symbol discovery or quote subscriptions before account authentication",async()=>{
@@ -74,4 +74,21 @@ test("does not allow symbol discovery or quote subscriptions before account auth
  await assert.rejects(()=>c.listSymbols(),CTraderOpenApiError);
  await assert.rejects(()=>c.subscribeToSpots([1],()=>{}),CTraderOpenApiError);
  c.close();
+});
+
+test("ignores spot events for symbols that were not subscribed",async()=>{
+ const c=new CTraderDemoReadOnlyClient({...options,socketFactory:()=>new FakeSocket()});
+ await c.connectAndReconcile();
+ let delivered=false;
+ await c.subscribeToSpots([2],()=>{delivered=true;});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(delivered,false);
+ c.close();
+});
+test("clears authenticated and subscription state when the socket closes",async()=>{
+ const c=new CTraderDemoReadOnlyClient({...options,socketFactory:()=>new FakeSocket()});
+ await c.connectAndReconcile();
+ c.close();
+ await assert.rejects(()=>c.listSymbols(),CTraderOpenApiError);
+ await assert.rejects(()=>c.subscribeToSpots([1],()=>{}),CTraderOpenApiError);
 });
