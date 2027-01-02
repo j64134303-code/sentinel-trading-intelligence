@@ -18,23 +18,30 @@ export function validateCandles(candles: Candle[]): string[] {
 
 export function validateSnapshot(snapshot: MarketSnapshot, now: number, limits: RiskLimits): string[] {
   const errors = validateCandles(snapshot.candles);
-  if (!snapshot.symbol.trim()) errors.push("Symbol is missing");
+  if (typeof snapshot.symbol !== "string" || !snapshot.symbol.trim()) errors.push("Symbol is missing");
   if (!Number.isFinite(snapshot.observedAt) || snapshot.observedAt > now) errors.push("Snapshot timestamp is invalid or in the future");
   if (now - snapshot.observedAt > limits.maxSnapshotAgeMs) errors.push("Market snapshot is stale");
   if (!Number.isFinite(snapshot.spreadBps) || snapshot.spreadBps < 0) errors.push("Spread is invalid");
   if (!Number.isFinite(snapshot.eventRisk) || snapshot.eventRisk < 0 || snapshot.eventRisk > 1) errors.push("Event risk must be between 0 and 1");
-  if (snapshot.sources.length < limits.minIndependentSources) errors.push("Insufficient independent price sources");
+  if (!Array.isArray(snapshot.sources) || snapshot.sources.length < limits.minIndependentSources) errors.push("Insufficient independent price sources");
   const sourceIds = new Set(snapshot.sources.map(source => source.id));
   if (sourceIds.size !== snapshot.sources.length) errors.push("Duplicate price source identifiers");
+  const groups = new Set<string>();
   for (const source of snapshot.sources) {
-    if (!source.id.trim() || !Number.isFinite(source.bid) || !Number.isFinite(source.ask) || source.bid <= 0 || source.ask < source.bid) {
+    if (typeof source.independenceGroup !== "string" || !source.independenceGroup.trim()) {
+      errors.push("A price source is missing its verified independence group");
+    } else {
+      groups.add(source.independenceGroup.trim().toLowerCase());
+    }
+    if (typeof source.id !== "string" || !source.id.trim() || !Number.isFinite(source.bid) || !Number.isFinite(source.ask) || source.bid <= 0 || source.ask < source.bid) {
       errors.push("A price source has invalid bid/ask data");
     }
     if (!Number.isFinite(source.observedAt) || source.observedAt > now || now - source.observedAt > limits.maxSnapshotAgeMs) {
       errors.push("A price source is stale or has an invalid timestamp");
     }
   }
-  if (snapshot.sources.length >= 2 && snapshot.sources.every(s => s.bid > 0 && s.ask >= s.bid)) {
+  if (groups.size < limits.minIndependentSources) errors.push("Insufficient distinct independent price-source groups");
+  if (snapshot.sources.length >= 2 && snapshot.sources.every(s => Number.isFinite(s.bid) && Number.isFinite(s.ask) && s.bid > 0 && s.ask >= s.bid)) {
     const mids = snapshot.sources.map(s => (s.bid + s.ask) / 2);
     const reference = mids.reduce((a, b) => a + b, 0) / mids.length;
     if (reference > 0 && mids.some(mid => Math.abs(mid - reference) / reference * 10_000 > limits.maxSourceDeviationBps)) {
