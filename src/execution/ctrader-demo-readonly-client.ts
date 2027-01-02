@@ -87,7 +87,7 @@ export class CTraderDemoReadOnlyClient {
    const traderRes=await this.#request(CTRADER_OPEN_API_PAYLOAD.TRADER_REQ,CTRADER_OPEN_API_PAYLOAD.TRADER_RES,{ctidTraderAccountId:Number(this.#accountId)});
    this.#assertNoProviderError(traderRes,"cTrader trader snapshot failed");
    if(accountId(traderRes.payload.ctidTraderAccountId)!==this.#accountId||!isRecord(traderRes.payload.trader))throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader trader snapshot identity or body is invalid");
-   const reconciliation=await this.#request(CTRADER_OPEN_API_PAYLOAD.RECONCILE_REQ,CTRADER_OPEN_API_PAYLOAD.RECONCILE_RES,{ctidTraderAccountId:this.#accountId,returnProtectionOrders:true});
+   const reconciliation=await this.#request(CTRADER_OPEN_API_PAYLOAD.RECONCILE_REQ,CTRADER_OPEN_API_PAYLOAD.RECONCILE_RES,{ctidTraderAccountId:Number(this.#accountId),returnProtectionOrders:true});
    this.#assertNoProviderError(reconciliation,"cTrader account reconciliation failed");
    if(accountId(reconciliation.payload.ctidTraderAccountId)!==this.#accountId)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","cTrader reconciliation returned a different account");
    const positions=reconciliation.payload.position??[],orders=reconciliation.payload.order??[];
