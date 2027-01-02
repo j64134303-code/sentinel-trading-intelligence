@@ -235,3 +235,45 @@ test("cTrader demo quote endpoint requires configured demo-only credentials and 
  const invalid=await worker.fetch(new Request("https://sentinel.test/market/ctrader/demo/quote?symbol=EUR/USD",{headers:auth}),configured);
  assert.equal(invalid.status,400);
 });
+
+test("cTrader demo quote route opens, authenticates, reads a fresh quote and closes the socket",async()=>{
+ const accountId="1234567890123";
+ class RouteSocket{
+  readyState=0;listeners=new Map<string,Set<(event:{data?:unknown})=>void>>();
+  constructor(){setTimeout(()=>{this.readyState=1;this.emit("open",{});},0);}
+  addEventListener(type:string,fn:(event:{data?:unknown})=>void){const set=this.listeners.get(type)??new Set();set.add(fn);this.listeners.set(type,set);}
+  removeEventListener(type:string,fn:(event:{data?:unknown})=>void){this.listeners.get(type)?.delete(fn);}
+  emit(type:string,event:{data?:unknown}){for(const fn of this.listeners.get(type)??[])fn(event);}
+  send(raw:string){
+   const req=JSON.parse(raw) as {clientMsgId:string;payloadType:number};
+   const p={
+    2100:{type:2101,payload:{}},
+    2149:{type:2150,payload:{permissionScope:"SCOPE_VIEW",ctidTraderAccount:[{ctidTraderAccountId:accountId,isLive:false}]}},
+    2102:{type:2103,payload:{ctidTraderAccountId:accountId}},
+    2121:{type:2122,payload:{ctidTraderAccountId:accountId,trader:{balance:100000,moneyDigits:2}}},
+    2124:{type:2125,payload:{ctidTraderAccountId:accountId,position:[],order:[]}},
+    2114:{type:2115,payload:{ctidTraderAccountId:accountId,symbol:[{symbolId:1,symbolName:"EURUSD",enabled:true}]}},
+    2127:{type:2128,payload:{ctidTraderAccountId:accountId}}
+   } as Record<number,{type:number;payload:Record<string,unknown>}>;
+   const reply=p[req.payloadType];if(!reply)return;
+   setTimeout(()=>{
+    this.emit("message",{data:JSON.stringify({clientMsgId:req.clientMsgId,payloadType:reply.type,payload:reply.payload})});
+    if(req.payloadType===2127)this.emit("message",{data:JSON.stringify({payloadType:2131,payload:{ctidTraderAccountId:accountId,symbolId:1,bid:110000,ask:110020,timestamp:Date.now()}})});
+   },0);
+  }
+  close(){this.readyState=3;this.emit("close",{});}
+ }
+ const original=(globalThis as unknown as {WebSocket?:unknown}).WebSocket;
+ Object.defineProperty(globalThis,"WebSocket",{value:RouteSocket,configurable:true,writable:true});
+ try{
+  const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_ACCESS_TOKEN:"access-token",CTRADER_DEMO_ACCOUNT_ID:accountId};
+  const response=await worker.fetch(new Request("https://sentinel.test/market/ctrader/demo/quote?symbol=EURUSD",{headers:auth}),configured);
+  const body=await response.json() as Record<string,unknown>;
+  assert.equal(response.status,200);assert.equal(body.status,"DEMO_READ_ONLY_FRESH_QUOTE");
+  assert.equal(body.environment,"DEMO");assert.equal(body.executionEligible,false);assert.equal(body.orderSubmissionAvailable,false);
+  assert.equal(body.bid,1.1);assert.equal(body.ask,1.1002);assert.equal(body.priceType,"CTRADER_DEMO_BROKER_SPOT");
+ }finally{
+  if(original===undefined)delete (globalThis as unknown as {WebSocket?:unknown}).WebSocket;
+  else Object.defineProperty(globalThis,"WebSocket",{value:original,configurable:true,writable:true});
+ }
+});
