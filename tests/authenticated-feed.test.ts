@@ -4,12 +4,29 @@ import {AuthenticatedMarketFeedIntake,type AuthenticatedMarketMessage,type FeedP
 const now=1_800_000_000_000;
 const registration:FeedProviderRegistration={providerId:"feed-a",independenceGroup:"vendor-a",authMode:"SIGNED_MESSAGE",enabled:true,allowedSymbols:["EURUSD"],maxMessagesPerMinute:10,maxReceiveLatencyMs:500,requireSequence:true};
 const message=(overrides:Partial<AuthenticatedMarketMessage>={}):AuthenticatedMarketMessage=>({providerId:"feed-a",symbol:"EURUSD",bid:1.0999,ask:1.1001,eventAt:now-100,receivedAt:now-50,sequence:1,authenticationProof:"valid",...overrides});
-const make=(verify:(proof:string)=>boolean=proof=>proof==="valid")=>new AuthenticatedMarketFeedIntake({verify:async x=>verify(x.proof)},{quotePolicy:{maxAgeMs:5000,maxFutureSkewMs:500,maxCrossSourceSkewMs:1500,maxDeviationBps:8,minimumIndependentGroups:2},maxClockSkewMs:500,maxReceiveLatencyMs:1000,maxMessagesPerMinute:10,maxConsecutiveAuthFailures:2},[registration]);
+const policy={quotePolicy:{maxAgeMs:5000,maxFutureSkewMs:500,maxCrossSourceSkewMs:1500,maxDeviationBps:8,minimumIndependentGroups:2},maxClockSkewMs:500,maxReceiveLatencyMs:1000,maxMessagesPerMinute:10,maxConsecutiveAuthFailures:2};
+const resetAuthorizer={verify:async (x:{providerId:string;operatorId:string;approvalReference:string;proof:string;issuedAt:number})=>x.operatorId==="operator-1"&&x.proof==="signed-reset"};
+const make=(verify:(proof:string)=>boolean=proof=>proof==="valid",withReset=false)=>new AuthenticatedMarketFeedIntake({verify:async x=>verify(x.proof)},policy,[registration],withReset?resetAuthorizer:undefined);
 test("accepts only authenticated registered provider messages and assigns trusted source group",async()=>{const r=await make().ingest(message(),now);assert.equal(r.status,"ACCEPTED");if(r.status==="ACCEPTED")assert.equal(r.quote.providerGroup,"vendor-a");});
 test("rejects unregistered providers and unauthorised symbols",async()=>{assert.equal((await make().ingest(message({providerId:"unknown"}),now)).status,"BLOCKED");assert.equal((await make().ingest(message({symbol:"BTCUSD"}),now)).status,"BLOCKED");});
 test("bad authentication is blocked and repeated failures halt provider",async()=>{const f=make();assert.equal((await f.ingest(message({authenticationProof:"bad"}),now)).status,"BLOCKED");const second=await f.ingest(message({sequence:2,authenticationProof:"bad"}),now);assert.equal(second.status,"BLOCKED");if(second.status==="BLOCKED")assert.equal(second.providerHalted,true);assert.equal((await f.ingest(message({sequence:3}),now)).status,"BLOCKED");});
 test("rejects stale, delayed and future receiver timestamps",async()=>{const f=make();assert.equal((await f.ingest(message({eventAt:now-5000}),now)).status,"BLOCKED");assert.equal((await f.ingest(message({sequence:1,receivedAt:now+5000,eventAt:now+4900}),now)).status,"BLOCKED");});
 test("rejects duplicate, replayed and missing sequence and sequence gaps",async()=>{const f=make();assert.equal((await f.ingest(message(),now)).status,"ACCEPTED");assert.equal((await f.ingest(message(),now)).status,"BLOCKED");assert.equal((await f.ingest(message({sequence:3}),now)).status,"BLOCKED");});
 test("rejects crossed prices and does not advance accepted sequence",async()=>{const f=make();assert.equal((await f.ingest(message({ask:1.0}),now)).status,"QUARANTINED");assert.equal((await f.ingest(message(),now)).status,"ACCEPTED");});
-test("provider can only be reset with an approval reference",async()=>{const f=make();await f.ingest(message({authenticationProof:"bad"}),now);await f.ingest(message({sequence:2,authenticationProof:"bad"}),now);assert.throws(()=>f.resetProviderAfterOperatorReview("feed-a",""),/approval/);f.resetProviderAfterOperatorReview("feed-a","approved-123");assert.equal(f.inspectProvider("feed-a").halted,false);});
+test("provider reset fails closed without independently verified operator approval",async()=>{
+ const f=make();await f.ingest(message({authenticationProof:"bad"}),now);await f.ingest(message({sequence:2,authenticationProof:"bad"}),now);
+ await assert.rejects(()=>f.resetProviderAfterOperatorReview({providerId:"feed-a",operatorId:"operator-1",approvalReference:"ticket-1",proof:"signed-reset",issuedAt:now},now),/not configured/);
+ assert.equal(f.inspectProvider("feed-a").halted,true);
+});
+test("provider reset requires valid operator proof and a recent approval",async()=>{
+ const f=make(proof=>proof==="valid",true);await f.ingest(message({authenticationProof:"bad"}),now);await f.ingest(message({sequence:2,authenticationProof:"bad"}),now);
+ await assert.rejects(()=>f.resetProviderAfterOperatorReview({providerId:"feed-a",operatorId:"operator-1",approvalReference:"ticket-1",proof:"wrong",issuedAt:now},now),/verification failed/);
+ assert.equal(f.inspectProvider("feed-a").halted,true);
+ await f.resetProviderAfterOperatorReview({providerId:"feed-a",operatorId:"operator-1",approvalReference:"ticket-1",proof:"signed-reset",issuedAt:now},now);
+ assert.equal(f.inspectProvider("feed-a").halted,false);
+});
+test("truthy non-boolean feed authentication cannot accept a quote",async()=>{
+ const f=new AuthenticatedMarketFeedIntake({verify:async()=> "yes" as unknown as boolean},policy,[registration]);
+ assert.equal((await f.ingest(message(),now)).status,"BLOCKED");
+});
 test("invalid or duplicate provider registrations are rejected",()=>{assert.throws(()=>new AuthenticatedMarketFeedIntake({verify:async()=>true},{quotePolicy:{maxAgeMs:1,maxFutureSkewMs:0,maxCrossSourceSkewMs:0,maxDeviationBps:1,minimumIndependentGroups:2},maxClockSkewMs:0,maxReceiveLatencyMs:1,maxMessagesPerMinute:1,maxConsecutiveAuthFailures:1},[registration,registration]),/duplicate/);});
