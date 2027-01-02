@@ -228,10 +228,50 @@ test("OANDA account-state endpoint reports count mismatches and fails closed on 
  });
 });
 
+
+test("cTrader OAuth start returns accounts-only authorization URL with one-time state",async()=>{
+ const tokenVault={idFromName:(name:string)=>name,get:()=>({fetch:async(request:Request)=>{
+  assert.equal(new URL(request.url).pathname,"/authorize/start");
+  const body=await request.json() as {redirectUri:string};
+  assert.equal(body.redirectUri,"https://sentinel.test/market/ctrader/oauth/callback");
+  return new Response(JSON.stringify({state:"a".repeat(64)}),{status:200,headers:{"content-type":"application/json"}});
+ }})};
+ const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_REDIRECT_URI:"https://sentinel.test/market/ctrader/oauth/callback",CTRADER_DEMO_ACCOUNT_ID:"1234567890123",CTRADER_TOKEN_VAULT:tokenVault};
+ const response=await worker.fetch(new Request("https://sentinel.test/market/ctrader/oauth/start",{headers:auth}),configured);
+ const body=await response.json() as {authorizationUrl:string;scope:string;tradingEnabled:boolean};
+ const link=new URL(body.authorizationUrl);
+ assert.equal(response.status,200);assert.equal(body.scope,"accounts");assert.equal(body.tradingEnabled,false);
+ assert.equal(link.origin,"https://id.ctrader.com");assert.equal(link.searchParams.get("client_id"),"app-id");
+ assert.equal(link.searchParams.get("scope"),"accounts");assert.equal(link.searchParams.get("state"),"a".repeat(64));
+ assert.equal(link.searchParams.get("redirect_uri"),configured.CTRADER_REDIRECT_URI);
+});
+
+test("cTrader OAuth callback is state-gated and does not require exposing Sentinel bearer token",async()=>{
+ let callbackBody:Record<string,unknown>|null=null;
+ const tokenVault={idFromName:(name:string)=>name,get:()=>({fetch:async(request:Request)=>{
+  assert.equal(new URL(request.url).pathname,"/authorize/callback");
+  callbackBody=await request.json() as Record<string,unknown>;
+  return new Response(JSON.stringify({connected:true,expiresAt:123456}),{status:200,headers:{"content-type":"application/json"}});
+ }})};
+ const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_REDIRECT_URI:"https://sentinel.test/market/ctrader/oauth/callback",CTRADER_DEMO_ACCOUNT_ID:"1234567890123",CTRADER_TOKEN_VAULT:tokenVault};
+ const response=await worker.fetch(new Request("https://sentinel.test/market/ctrader/oauth/callback?code=temporary-code&state="+ "b".repeat(64)),configured);
+ const body=await response.json() as Record<string,unknown>;
+ assert.equal(response.status,200);assert.equal(body.connected,true);assert.equal(body.tradingEnabled,false);
+ assert.equal(callbackBody?.code,"temporary-code");assert.equal(callbackBody?.state,"b".repeat(64));
+ assert.equal(callbackBody?.clientSecret,"app-secret");
+});
+
+test("cTrader OAuth callback rejects wrong redirect origin and missing state",async()=>{
+ const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_REDIRECT_URI:"https://sentinel.test/market/ctrader/oauth/callback",CTRADER_DEMO_ACCOUNT_ID:"1234567890123",CTRADER_TOKEN_VAULT:{idFromName:()=>"",get:()=>({fetch:async()=>new Response("unexpected",{status:500})})}};
+ const wrong=await worker.fetch(new Request("https://attacker.test/market/ctrader/oauth/callback?code=x&state="+"c".repeat(64)),configured);
+ const missing=await worker.fetch(new Request("https://sentinel.test/market/ctrader/oauth/callback?code=x"),configured);
+ assert.equal(wrong.status,400);assert.equal(missing.status,400);
+});
+
 test("cTrader demo quote endpoint requires configured demo-only credentials and a valid symbol",async()=>{
  const missing=await worker.fetch(new Request("https://sentinel.test/market/ctrader/demo/quote?symbol=EURUSD",{headers:auth}),env);
  assert.equal(missing.status,503);
- const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_REFRESH_TOKEN:"refresh-token-value-that-is-long-enough",CTRADER_DEMO_ACCOUNT_ID:"1234567890123"};
+ const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_REDIRECT_URI:"https://sentinel.test/market/ctrader/oauth/callback",CTRADER_DEMO_ACCOUNT_ID:"1234567890123"};
  const invalid=await worker.fetch(new Request("https://sentinel.test/market/ctrader/demo/quote?symbol=EUR/USD",{headers:auth}),configured);
  assert.equal(invalid.status,400);
 });
@@ -267,7 +307,7 @@ test("cTrader demo quote route opens, authenticates, reads a fresh quote and clo
  Object.defineProperty(globalThis,"WebSocket",{value:RouteSocket,configurable:true,writable:true});
  try{
   const tokenVault={idFromName:(name:string)=>name,get:(_id:unknown)=>({fetch:async(_request:Request)=>new Response(JSON.stringify({accessToken:"access-token-from-vault"}),{status:200,headers:{"content-type":"application/json"}})})};
-  const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_REFRESH_TOKEN:"refresh-token-value-that-is-long-enough",CTRADER_DEMO_ACCOUNT_ID:accountId,CTRADER_TOKEN_VAULT:tokenVault};
+  const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_REDIRECT_URI:"https://sentinel.test/market/ctrader/oauth/callback",CTRADER_DEMO_ACCOUNT_ID:accountId,CTRADER_TOKEN_VAULT:tokenVault};
   const response=await worker.fetch(new Request("https://sentinel.test/market/ctrader/demo/quote?symbol=EURUSD",{headers:auth}),configured);
   const body=await response.json() as Record<string,unknown>;
   assert.equal(response.status,200);assert.equal(body.status,"DEMO_READ_ONLY_FRESH_QUOTE");
