@@ -39,7 +39,7 @@ export interface FeedIntakePolicy {
  maxConsecutiveAuthFailures:number;
 }
 export const DEFAULT_FEED_INTAKE_POLICY:FeedIntakePolicy={
- quotePolicy:DEFAULT_QUOTE_POLICY,maxClockSkewMs:500,maxReceiveLatencyMs:1000,
+ quotePolicy:DEFAULT_QUOTE_POLICY,maxReceiveLatencyMs:1000,
  maxMessagesPerMinute:600,maxConsecutiveAuthFailures:3
 };
 interface ProviderRuntime {minuteStart:number;minuteCount:number;lastSequenceBySymbol:Map<string,number>;authFailures:number;halted:boolean}
