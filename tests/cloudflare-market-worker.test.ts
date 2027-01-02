@@ -323,3 +323,24 @@ test("cTrader demo quote route opens, authenticates, reads a fresh quote and clo
   else Object.defineProperty(globalThis,"WebSocket",{value:original,configurable:true,writable:true});
  }
 });
+
+
+test("cTrader demo account discovery and selection routes require Sentinel bearer authentication",async()=>{
+ const calls:string[]=[];
+ const tokenVault={idFromName:(name:string)=>name,get:(_id:unknown)=>({fetch:async(request:Request)=>{
+  const path=new URL(request.url).pathname;calls.push(path);
+  if(path==="/accounts/select")return new Response(JSON.stringify({selected:true,accountId:"1234567890123"}),{status:200,headers:{"content-type":"application/json"}});
+  return new Response("unexpected",{status:500});
+ }})};
+ const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_TOKEN_VAULT:tokenVault};
+ const denied=await worker.fetch(new Request("https://sentinel.test/market/ctrader/demo/account/select",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({accountId:"1234567890123"})}),configured);
+ assert.equal(denied.status,401);
+ const selected=await worker.fetch(new Request("https://sentinel.test/market/ctrader/demo/account/select",{method:"POST",headers:{...auth,"content-type":"application/json"},body:JSON.stringify({accountId:"1234567890123"})}),configured);
+ const body=await selected.json() as Record<string,unknown>;
+ assert.equal(selected.status,200);
+ assert.equal(body.status,"CTRADER_DEMO_ACCOUNT_SELECTED");
+ assert.equal(body.tradingEnabled,false);
+ assert.deepEqual(calls,["/accounts/select"]);
+ const discoveryDenied=await worker.fetch(new Request("https://sentinel.test/market/ctrader/demo/accounts"),configured);
+ assert.equal(discoveryDenied.status,401);
+});
