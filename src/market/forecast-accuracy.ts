@@ -32,8 +32,10 @@ export interface ForecastAccuracyEvidence {
 export interface ForecastAccuracyPolicy {
   minimumSamples: number;
   minimumSamplesPerClass: number;
+  minimumSamplesPerRegime: number;
   minimumCoverage: number;
   targetAccuracy: number;
+  targetMinimumRegimeAccuracy: number;
   targetWilsonLowerBound: number;
   targetMinimumClassRecall: number;
   maximumBrierScore: number;
@@ -51,6 +53,7 @@ export interface ForecastAccuracyResult {
   logLoss: number | null;
   meanNetBps: number | null;
   positiveNetFractionPct: number | null;
+  regimeMetrics: Array<{ regimeId: string; total: number; predicted: number; coveragePct: number; accuracyPct: number | null; meanNetBps: number | null }>;
   findings: string[];
   limitations: string[];
   orderAuthorised: false;
@@ -69,7 +72,7 @@ function empty(e: ForecastAccuracyEvidence | undefined, status: ForecastAccuracy
     counts: { total: 0, predicted: 0, abstained: 0, up: 0, down: 0, flat: 0 },
     coveragePct: 0, directionalAccuracyPct: null, wilson95LowerBoundPct: null,
     classRecallPct: { UP: null, DOWN: null, FLAT: null }, brierScore: null, logLoss: null,
-    meanNetBps: null, positiveNetFractionPct: null, findings: [reason],
+    meanNetBps: null, positiveNetFractionPct: null, regimeMetrics: [], findings: [reason],
     limitations: ["Forecast evaluation never authorises orders."], orderAuthorised: false
   };
 }
@@ -85,7 +88,9 @@ export function assessForecastAccuracy(e: ForecastAccuracyEvidence, p: ForecastA
       typeof e.evaluationSetId !== "string" || !e.evaluationSetId.trim() || !finite(e.now) || !finite(e.trainingDataCutoffAt) ||
       e.trainingDataCutoffAt > e.now || e.pointInTimeSafe !== true || e.costsIncluded !== true || !Array.isArray(e.samples) ||
       !Number.isInteger(p.minimumSamples) || p.minimumSamples < 30 || !Number.isInteger(p.minimumSamplesPerClass) || p.minimumSamplesPerClass < 10 ||
+      !Number.isInteger(p.minimumSamplesPerRegime) || p.minimumSamplesPerRegime < 10 ||
       !finite(p.minimumCoverage) || p.minimumCoverage <= 0 || p.minimumCoverage > 1 || !finite(p.targetAccuracy) || p.targetAccuracy < 0.5 || p.targetAccuracy > 1 ||
+      !finite(p.targetMinimumRegimeAccuracy) || p.targetMinimumRegimeAccuracy < 0.5 || p.targetMinimumRegimeAccuracy > 1 ||
       !finite(p.targetWilsonLowerBound) || p.targetWilsonLowerBound < 0.5 || p.targetWilsonLowerBound > 1 ||
       !finite(p.targetMinimumClassRecall) || p.targetMinimumClassRecall < 0.5 || p.targetMinimumClassRecall > 1 ||
       !finite(p.maximumBrierScore) || p.maximumBrierScore <= 0 || p.maximumBrierScore > 2 ||
@@ -95,17 +100,19 @@ export function assessForecastAccuracy(e: ForecastAccuracyEvidence, p: ForecastA
   const classTotals: Record<ForecastOutcome, number> = { UP: 0, DOWN: 0, FLAT: 0 };
   const classCorrect: Record<ForecastOutcome, number> = { UP: 0, DOWN: 0, FLAT: 0 };
   let predicted = 0, correct = 0, brier = 0, logLoss = 0, net = 0, positiveNet = 0, previousForecastAt = -Infinity;
-  const predictedSamples: ForecastAccuracySample[] = [];
+  const regimes = new Map<string, { total: number; predicted: number; correct: number; net: number }>();
   for (const s of e.samples) {
     if (!s || typeof s.id !== "string" || !s.id.trim() || ids.has(s.id) || s.symbol?.trim().toUpperCase() !== e.symbol.trim().toUpperCase() ||
         s.assetClass !== e.assetClass || s.horizonSeconds !== e.horizonSeconds || s.modelVersion !== e.modelVersion ||
-        s.evaluationSetId !== e.evaluationSetId || !finite(s.forecastAt) || !finite(s.outcomeAt) || s.forecastAt < e.trainingDataCutoffAt ||
+        s.evaluationSetId !== e.evaluationSetId || typeof s.regimeId !== "string" || !s.regimeId.trim() || !finite(s.forecastAt) || !finite(s.outcomeAt) || s.forecastAt <= e.trainingDataCutoffAt ||
         s.forecastAt < previousForecastAt || s.outcomeAt <= s.forecastAt || s.outcomeAt > e.now || !outcomes.includes(s.actual) ||
         !["UP", "DOWN", "FLAT", "ABSTAIN"].includes(s.decision) || !s.probabilities ||
         ![s.probabilities.up, s.probabilities.down, s.probabilities.flat].every(x => finite(x) && x >= 0 && x <= 1) ||
         Math.abs(s.probabilities.up + s.probabilities.down + s.probabilities.flat - 1) > 1e-8 ||
         !finite(s.actualNetBps)) return empty(e, "REJECTED", "A sample has mismatched identity, duplicate ID, look-ahead, incomplete outcome, invalid probabilities or missing net-cost outcome");
     ids.add(s.id); previousForecastAt = s.forecastAt; classTotals[s.actual]++;
+    const regime = regimes.get(s.regimeId) ?? { total: 0, predicted: 0, correct: 0, net: 0 };
+    regime.total++;
     const probs = [s.probabilities.up, s.probabilities.down, s.probabilities.flat];
     const max = Math.max(...probs);
     const argmax: ForecastOutcome = probs[0] === max ? "UP" : probs[1] === max ? "DOWN" : "FLAT";
@@ -114,10 +121,11 @@ export function assessForecastAccuracy(e: ForecastAccuracyEvidence, p: ForecastA
     brier += probs.reduce((sum, x, i) => sum + (x - truth[i]!) ** 2, 0);
     logLoss += -Math.log(Math.max(1e-15, probs[outcomes.indexOf(s.actual)]!));
     if (s.decision !== "ABSTAIN") {
-      predicted++; predictedSamples.push(s); net += s.actualNetBps;
+      predicted++; regime.predicted++; regime.net += s.actualNetBps; net += s.actualNetBps;
       if (s.actualNetBps > 0) positiveNet++;
-      if (s.decision === s.actual) { correct++; classCorrect[s.actual]++; }
+      if (s.decision === s.actual) { correct++; regime.correct++; classCorrect[s.actual]++; }
     }
+    regimes.set(s.regimeId, regime);
   }
   const total = e.samples.length, abstained = total - predicted;
   const counts = { total, predicted, abstained, up: classTotals.UP, down: classTotals.DOWN, flat: classTotals.FLAT };
@@ -132,7 +140,15 @@ export function assessForecastAccuracy(e: ForecastAccuracyEvidence, p: ForecastA
     FLAT: classTotals.FLAT ? classCorrect.FLAT / classTotals.FLAT * 100 : null
   };
   const brierScore = brier / total, logLossScore = logLoss / total, meanNetBps = net / predicted;
+  const regimeMetrics = [...regimes.entries()].map(([regimeId, x]) => ({
+    regimeId, total: x.total, predicted: x.predicted, coveragePct: x.predicted / x.total * 100,
+    accuracyPct: x.predicted ? x.correct / x.predicted * 100 : null,
+    meanNetBps: x.predicted ? x.net / x.predicted : null
+  }));
   const findings: string[] = [];
+  if (regimeMetrics.some(x => x.total < p.minimumSamplesPerRegime)) findings.push("At least one observed regime lacks the minimum independent evaluation sample count");
+  if (regimeMetrics.some(x => x.predicted === 0 || (x.accuracyPct ?? 0) / 100 < p.targetMinimumRegimeAccuracy)) findings.push("At least one market regime fails the minimum directional accuracy target");
+  if (regimeMetrics.some(x => x.predicted > 0 && (x.meanNetBps ?? 0) <= 0)) findings.push("At least one market regime has non-positive mean net return after costs");
   if (coverage < p.minimumCoverage) findings.push("Forecast coverage is below policy; abstentions cannot be hidden");
   if (accuracy < p.targetAccuracy) findings.push("Directional accuracy is below the requested target");
   if (wilsonLower(correct, predicted) < p.targetWilsonLowerBound) findings.push("The 95% Wilson lower confidence bound does not establish the required accuracy");
@@ -146,7 +162,7 @@ export function assessForecastAccuracy(e: ForecastAccuracyEvidence, p: ForecastA
     counts, coveragePct: coverage * 100, directionalAccuracyPct: accuracy * 100,
     wilson95LowerBoundPct: wilsonLower(correct, predicted) * 100, classRecallPct: recalls,
     brierScore, logLoss: logLossScore, meanNetBps, positiveNetFractionPct: positiveNet / predicted * 100,
-    findings, limitations: [
+    regimeMetrics, findings, limitations: [
       "This evaluator measures supplied forecasts; it does not verify the authenticity or independence of the underlying dataset.",
       "Point-in-time and untouched-out-of-sample declarations require external lineage controls and an independently reproducible evaluation.",
       "Accuracy is specific to this exact symbol, asset class, model version and horizon; it cannot be transferred to another market or regime.",
