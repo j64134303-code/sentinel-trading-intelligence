@@ -85,7 +85,7 @@ export function runChronologicalBacktest(
   let maxDrawdownPct = 0;
   let position: { signal: BacktestSignal; signalTime: number; entryTime: number; entryPrice: number; barsHeld: number } | null = null;
   const trades: BacktestTrade[] = [];
-  const warnings = ["Simulation only: fills, liquidity, gaps and costs are simplified; results do not predict live performance."];
+  const warnings = ["Simulation only: fills, liquidity, gaps and costs are simplified; floating drawdown uses conservative OHLC adverse extremes and cannot reconstruct intrabar order; results do not predict live performance."];
 
   const closePosition = (bar: Candle, rawExit: number, reason: BacktestTrade["exitReason"]) => {
     if (!position) return;
@@ -102,6 +102,20 @@ export function runChronologicalBacktest(
     position = null;
   };
 
+  const recordOpenPositionDrawdown = (bar: Candle, adversePrice: number) => {
+    if (!position) return;
+    const direction = position.signal.side === "LONG" ? 1 : -1;
+    const entryCost = costs(position.entryPrice * config.quantity, config);
+    const closeEquity = capital + (bar.close - position.entryPrice) * direction * config.quantity -
+      entryCost - costs(bar.close * config.quantity, config);
+    const adverseEquity = capital + (adversePrice - position.entryPrice) * direction * config.quantity -
+      entryCost - costs(adversePrice * config.quantity, config);
+    // Close marks establish the equity high-water mark; the adverse OHLC
+    // extreme measures intrabar floating drawdown conservatively.
+    peak = Math.max(peak, closeEquity);
+    if (peak > 0) maxDrawdownPct = Math.max(maxDrawdownPct, (peak - adverseEquity) / peak * 100);
+  };
+
   const evaluatePositionOnBar = (bar: Candle, incrementHoldingBars: boolean) => {
     if (!position) return;
     if (incrementHoldingBars) position.barsHeld++;
@@ -110,12 +124,25 @@ export function runChronologicalBacktest(
     const targetGap = long ? bar.open >= position.signal.targetPrice : bar.open <= position.signal.targetPrice;
     const stopTouched = long ? bar.low <= position.signal.stopPrice : bar.high >= position.signal.stopPrice;
     const targetTouched = long ? bar.high >= position.signal.targetPrice : bar.low <= position.signal.targetPrice;
-    if (stopGap) closePosition(bar, bar.open, "STOP");
-    else if (targetGap) closePosition(bar, bar.open, "TARGET");
-    else if (stopTouched) closePosition(bar, position.signal.stopPrice, "STOP");
-    else if (targetTouched) closePosition(bar, position.signal.targetPrice, "TARGET");
-    else if (config.maxBarsInTrade !== undefined && position.barsHeld >= config.maxBarsInTrade) {
+    const timeLimit = config.maxBarsInTrade !== undefined && position.barsHeld >= config.maxBarsInTrade;
+
+    if (stopGap) {
+      recordOpenPositionDrawdown(bar, bar.open);
+      closePosition(bar, bar.open, "STOP");
+    } else if (targetGap) {
+      recordOpenPositionDrawdown(bar, bar.open);
+      closePosition(bar, bar.open, "TARGET");
+    } else if (stopTouched) {
+      recordOpenPositionDrawdown(bar, position.signal.stopPrice);
+      closePosition(bar, position.signal.stopPrice, "STOP");
+    } else if (targetTouched) {
+      recordOpenPositionDrawdown(bar, long ? bar.low : bar.high);
+      closePosition(bar, position.signal.targetPrice, "TARGET");
+    } else if (timeLimit) {
+      recordOpenPositionDrawdown(bar, long ? bar.low : bar.high);
       closePosition(bar, bar.close, "TIME_LIMIT");
+    } else {
+      recordOpenPositionDrawdown(bar, long ? bar.low : bar.high);
     }
   };
 
