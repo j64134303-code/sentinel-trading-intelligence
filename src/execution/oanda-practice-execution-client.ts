@@ -24,8 +24,8 @@ export interface OandaPracticeOrderResult {
 }
 export interface OandaDemoAuthorization {
   environment:"PRACTICE";
-  demoExecutionEnabled:true;
-  explicitApproval:true;
+  demoExecutionEnabled:boolean;
+  explicitApproval:boolean;
   systemId:string;
   strategyId:string;
   accountId:string;
