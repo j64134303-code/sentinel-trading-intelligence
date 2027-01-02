@@ -104,7 +104,7 @@ export class OandaPracticeExecutionClient {
    if(!nonEmpty(fill.id)||!nonEmpty(fill.instrument)||fill.instrument!==request.instrument||!Number.isFinite(units)||!Number.isFinite(price)||price<=0||!nonEmpty(fill.time)||!nonEmpty(fill.orderID))
     throw new OandaPracticeExecutionError("INVALID_RESPONSE","OANDA Practice fill failed identity or price validation");
    return {status:"FILLED",instrument:request.instrument,clientOrderId:request.clientOrderId,orderId:fill.orderID as string,
-    fill:{orderId:fill.orderID as string,...(nonEmpty(fill.tradeOpened)&&record(fill.tradeOpened)&&nonEmpty(fill.tradeOpened.tradeID)?{tradeId:fill.tradeOpened.tradeID as string}:{}),instrument:request.instrument,units,price,time:fill.time as string,transactionId:fill.id as string},lastTransactionId:payload.lastTransactionID};
+    fill:{orderId:fill.orderID as string,...(record(fill.tradeOpened)&&nonEmpty(fill.tradeOpened.tradeID)?{tradeId:fill.tradeOpened.tradeID as string}:{}),instrument:request.instrument,units,price,time:fill.time as string,transactionId:fill.id as string},lastTransactionId:payload.lastTransactionID};
   }
   const created=payload.orderCreateTransaction;
   if(record(created)&&nonEmpty(created.id))return {status:"ACCEPTED",instrument:request.instrument,clientOrderId:request.clientOrderId,orderId:created.id,lastTransactionId:payload.lastTransactionID};
@@ -115,7 +115,7 @@ export class OandaPracticeExecutionClient {
   throw new OandaPracticeExecutionError("INVALID_RESPONSE","OANDA Practice response contains no recognized order outcome");
  }
  async closeTrade(accountId:string,tradeId:string,authorization:OandaDemoAuthorization):Promise<{tradeId:string;lastTransactionId:string}>{
-  this.#authorize(authorization,accountId);
+  await this.#authorize(authorization,accountId);
   const payload=await this.#request("PUT","/v3/accounts/"+safeId(accountId)+"/trades/"+safeId(tradeId)+"/close",{});
   if(!record(payload)||!nonEmpty(payload.lastTransactionID)||!record(payload.orderFillTransaction)&&!record(payload.tradeCloseTransaction))
    throw new OandaPracticeExecutionError("INVALID_RESPONSE","OANDA Practice close response is not confirmed");
