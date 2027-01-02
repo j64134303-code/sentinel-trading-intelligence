@@ -32,6 +32,7 @@ export interface OandaDemoAuthorization {
   proposalId:string;
   approvalReference:string;
 }
+export interface OandaDemoExecutionAuthorizer { authorize(input:OandaDemoAuthorization):Promise<boolean>; }
 export interface OandaPracticeOrderRequest {
   instrument:string;
   units:number;
@@ -50,12 +51,13 @@ export class OandaPracticeExecutionError extends Error {
  constructor(category:"AUTH"|"UNAVAILABLE"|"INVALID_RESPONSE"|"REJECTED",message:string){super(message);this.name="OandaPracticeExecutionError";this.category=category;}
 }
 export class OandaPracticeExecutionClient {
- readonly #token:string; readonly #fetch:FetchLike; readonly #timeoutMs:number;
- constructor(options:{environment:"PRACTICE";token:string;fetchImpl?:FetchLike;timeoutMs?:number}){
+ readonly #token:string; readonly #fetch:FetchLike; readonly #timeoutMs:number; readonly #authorizer:OandaDemoExecutionAuthorizer;
+ constructor(options:{environment:"PRACTICE";token:string;authorizer:OandaDemoExecutionAuthorizer;fetchImpl?:FetchLike;timeoutMs?:number}){
   if(options.environment!=="PRACTICE")throw new TypeError("Only OANDA PRACTICE is supported by this execution adapter");
   if(!nonEmpty(options.token)||options.token.length<16)throw new TypeError("OANDA Practice token is missing or invalid");
   const timeout=options.timeoutMs??10000;if(!Number.isSafeInteger(timeout)||timeout<100||timeout>30000)throw new TypeError("Invalid OANDA timeout");
-  this.#token=options.token;this.#fetch=options.fetchImpl??fetch;this.#timeoutMs=timeout;
+  if(!options.authorizer||typeof options.authorizer.authorize!=="function")throw new TypeError("A server-side demo execution authorizer is mandatory");
+  this.#token=options.token;this.#authorizer=options.authorizer;this.#fetch=options.fetchImpl??fetch;this.#timeoutMs=timeout;
  }
  async #request(method:"GET"|"POST"|"PUT",path:string,body?:unknown):Promise<unknown>{
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),this.#timeoutMs);
@@ -72,10 +74,12 @@ export class OandaPracticeExecutionClient {
   }catch(e){if(e instanceof OandaPracticeExecutionError)throw e;if(controller.signal.aborted)throw new OandaPracticeExecutionError("UNAVAILABLE","OANDA Practice request timed out");throw new OandaPracticeExecutionError("UNAVAILABLE","OANDA Practice API could not be reached");}
   finally{clearTimeout(timer);}
  }
- #authorize(a:OandaDemoAuthorization,accountId:string):void{
+ async #authorize(a:OandaDemoAuthorization,accountId:string):Promise<void>{
   if(!a||a.environment!=="PRACTICE"||a.demoExecutionEnabled!==true||a.explicitApproval!==true||
    !nonEmpty(a.systemId)||!nonEmpty(a.strategyId)||!nonEmpty(a.proposalId)||!nonEmpty(a.approvalReference)||a.accountId!==accountId)
    throw new OandaPracticeExecutionError("AUTH","Explicit Sentinel demo authorization and exact account binding are required");
+  let allowed=false;try{allowed=await this.#authorizer.authorize(a)===true;}catch{allowed=false;}
+  if(!allowed)throw new OandaPracticeExecutionError("AUTH","Server-side Sentinel demo authorization was not verified");
  }
  async verifyAccount(accountId:string):Promise<{accountId:string;currency:string;balance:number;NAV:number;openTradeCount:number}>{
   const payload=await this.#request("GET","/v3/accounts/"+safeId(accountId)+"/summary");
@@ -85,13 +89,13 @@ export class OandaPracticeExecutionClient {
   return {accountId,currency:a.currency,balance,NAV,openTradeCount:a.openTradeCount as number};
  }
  async submitMarketOrder(accountId:string,request:OandaPracticeOrderRequest,authorization:OandaDemoAuthorization):Promise<OandaPracticeOrderResult>{
-  this.#authorize(authorization,accountId);
+  await this.#authorize(authorization,accountId);
   if(!/^[A-Z0-9_]{3,32}$/.test(request.instrument)||!Number.isFinite(request.units)||request.units===0||Math.abs(request.units)>1000000||
    !/^[A-Za-z0-9_-]{8,64}$/.test(request.clientOrderId)||!Number.isFinite(request.stopLossPrice)||request.stopLossPrice<=0||
    (request.takeProfitPrice!==undefined&&(!Number.isFinite(request.takeProfitPrice)||request.takeProfitPrice<=0)))
    throw new TypeError("Invalid demo market-order specification");
-  const order:Record<string,unknown>={type:"MARKET",instrument:request.instrument,units:String(request.units),timeInForce:"FOK",positionFill:"DEFAULT",clientExtensions:{id:request.clientOrderId,tag:"SENTINEL_DEMO",comment:"Sentinel approved Practice trial"},stopLossOnFill:{timeInForce:"GTC",price:request.stopLossPrice.toFixed(5)}};
-  if(request.takeProfitPrice!==undefined)order.takeProfitOnFill={timeInForce:"GTC",price:request.takeProfitPrice.toFixed(5)};
+  const order:Record<string,unknown>={type:"MARKET",instrument:request.instrument,units:String(request.units),timeInForce:"FOK",positionFill:"DEFAULT",clientExtensions:{id:request.clientOrderId,tag:"SENTINEL_DEMO",comment:"Sentinel approved Practice trial"},stopLossOnFill:{timeInForce:"GTC",price:request.stopLossPrice.toFixed(10).replace(/\\.?0+$/,"")}};
+  if(request.takeProfitPrice!==undefined)order.takeProfitOnFill={timeInForce:"GTC",price:request.takeProfitPrice.toFixed(10).replace(/\\.?0+$/,"")};
   const payload=await this.#request("POST","/v3/accounts/"+safeId(accountId)+"/orders",{order});
   if(!record(payload)||!nonEmpty(payload.lastTransactionID))throw new OandaPracticeExecutionError("INVALID_RESPONSE","OANDA Practice order response lacks transaction identity");
   const fill=payload.orderFillTransaction;
