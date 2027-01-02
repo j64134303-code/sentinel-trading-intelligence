@@ -102,7 +102,7 @@ export function assessForecastAccuracy(e: ForecastAccuracyEvidence, p: ForecastA
   let predicted = 0, correct = 0, brier = 0, logLoss = 0, net = 0, positiveNet = 0, previousForecastAt = -Infinity;
   const regimes = new Map<string, { total: number; predicted: number; correct: number; net: number }>();
   for (const s of e.samples) {
-    if (!s || typeof s.id !== "string" || !s.id.trim() || ids.has(s.id) || s.symbol?.trim().toUpperCase() !== e.symbol.trim().toUpperCase() ||
+    if (!s || typeof s.id !== "string" || !s.id.trim() || ids.has(s.id) || typeof s.symbol !== "string" || s.symbol.trim().toUpperCase() !== e.symbol.trim().toUpperCase() ||
         s.assetClass !== e.assetClass || s.horizonSeconds !== e.horizonSeconds || s.modelVersion !== e.modelVersion ||
         s.evaluationSetId !== e.evaluationSetId || typeof s.regimeId !== "string" || !s.regimeId.trim() || !finite(s.forecastAt) || !finite(s.outcomeAt) || s.forecastAt <= e.trainingDataCutoffAt ||
         s.forecastAt < previousForecastAt || s.outcomeAt <= s.forecastAt || s.outcomeAt > e.now || !outcomes.includes(s.actual) ||
