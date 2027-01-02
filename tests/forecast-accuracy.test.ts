@@ -7,9 +7,9 @@ function evidence(): ForecastAccuracyEvidence {
  const samples = Array.from({ length: 90 }, (_, i) => {
   const actual = (["UP", "DOWN", "FLAT"] as const)[i % 3]!;
   const probs = actual === "UP" ? { up: 0.98, down: 0.01, flat: 0.01 } : actual === "DOWN" ? { up: 0.01, down: 0.98, flat: 0.01 } : { up: 0.01, down: 0.01, flat: 0.98 };
-  return { id: "s" + i, symbol: "EURUSD", assetClass: "FOREX", horizonSeconds: 300, regimeId: "R1", modelVersion: "m1", forecastAt: now - 100_000 + i * 100, outcomeAt: now - 50_000 + i * 100, probabilities: probs, decision: actual, actual, actualNetBps: 1, evaluationSetId: "holdout-1" };
+  return { id: "s" + i, symbol: "EURUSD", assetClass: "FOREX", horizonSeconds: 300, regimeId: "R1", modelVersion: "m1", forecastAt: now - 500_000 + i * 100, outcomeAt: now - 100_000 + i * 100, probabilities: probs, decision: actual, actual, actualNetBps: 1, evaluationSetId: "holdout-1" };
  });
- return { symbol: "EURUSD", assetClass: "FOREX", horizonSeconds: 300, modelVersion: "m1", now, evaluationSetId: "holdout-1", trainingDataCutoffAt: now - 200_000, pointInTimeSafe: true, costsIncluded: true, samples };
+ return { symbol: "EURUSD", assetClass: "FOREX", horizonSeconds: 300, modelVersion: "m1", now, evaluationSetId: "holdout-1", trainingDataCutoffAt: now - 600_000, pointInTimeSafe: true, costsIncluded: true, samples };
 }
 test("measures three-class accuracy, coverage, calibration and net outcomes on an untouched holdout", () => {
  const r = assessForecastAccuracy(evidence(), policy);
@@ -55,4 +55,10 @@ test("low accuracy and negative net results fail the target", () => {
  const r = assessForecastAccuracy({ ...e, samples }, { ...policy, minimumCoverage: 0.5, targetAccuracy: 0.99 });
  assert.equal(r.status, "TARGET_NOT_MET");
  assert.ok(r.findings.length > 0);
+});
+
+test("rejects outcomes recorded before the declared forecast horizon has matured", () => {
+ const e = evidence(); const samples = [...e.samples];
+ samples[0] = { ...samples[0]!, outcomeAt: samples[0]!.forecastAt + 299_999 };
+ assert.equal(assessForecastAccuracy({ ...e, samples }, policy).status, "REJECTED");
 });
