@@ -24,12 +24,13 @@ export class SentinelAccountedPaperTradingService {
   this.personal=personal;this.accounts=accounts;this.instrument=instrument;this.accountPolicy=accountPolicy;
  }
  async evaluate(request:PersonalPaperTradeRequest):Promise<AccountedPaperTradeResult>{
+  const now=this.personal.currentServerTime();
   const personal=await this.personal.evaluate(request);
   if(personal.status!=="PAPER_EVALUATED"||!personal.paper.execution||
    !["EXECUTED","NO_FILL","PARTIAL_FILL","DUPLICATE"].includes(personal.paper.status))
    return {status:"TRADE_NOT_PAPER_EXECUTED",personal,account:null,reasons:personal.reasons};
   try{
-   const decision=await this.accounts.apply(request.proposal.accountId,request.order,personal.paper.execution,this.instrument,this.accountPolicy,request.now);
+   const decision=await this.accounts.apply(request.proposal.accountId,request.order,personal.paper.execution,this.instrument,this.accountPolicy,now);
    return {status:decision.duplicate?"ACCOUNT_LEDGER_DUPLICATE":decision.accepted?"ACCOUNT_LEDGER_APPLIED":"ACCOUNT_LEDGER_REJECTED",
     personal,account:decision,reasons:decision.reasons};
   }catch(error){
