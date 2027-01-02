@@ -12,6 +12,8 @@ export interface CTraderSocket {
 export type CTraderSocketFactory=(url:string)=>CTraderSocket;
 export interface CTraderOAuthTokens {accessToken:string;refreshToken:string;expiresIn:number;}
 export interface CTraderGrantedAccount {ctidTraderAccountId:string;isLive?:boolean;traderLogin?:string;brokerTitle?:string;accountType?:string;}
+export interface CTraderMarketSymbol {symbolId:number;symbolName:string;enabled:boolean;description?:string;categoryId?:number;}
+export interface CTraderSpotQuote {accountId:string;symbolId:number;bid?:number;ask?:number;timestamp:number;receivedAt:number;}
 export interface CTraderReadOnlySnapshot {
  brokerId:"ctrader";
  accountId:string;
@@ -58,7 +60,7 @@ export class CTraderDemoReadOnlyClient {
  readonly #clientId:string;readonly #clientSecret:string;readonly #accessToken:string;readonly #accountId:string;
  readonly #socketFactory:CTraderSocketFactory;readonly #timeoutMs:number;readonly #now:()=>number;
  #socket:CTraderSocket|null=null;#messageListener:((e:CTraderSocketEvent)=>void)|null=null;#errorListener:((e:CTraderSocketEvent)=>void)|null=null;#closeListener:((e:CTraderSocketEvent)=>void)|null=null;
- #pending=new Map<string,{resolve:(v:CTraderJsonEnvelope)=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>}>();
+ #pending=new Map<string,{resolve:(v:CTraderJsonEnvelope)=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>}>();\n #accountAuthenticated=false;#spotHandler:((quote:CTraderSpotQuote)=>void)|null=null;
  constructor(options:{clientId:string;clientSecret:string;accessToken:string;accountId:string;socketFactory?:CTraderSocketFactory;timeoutMs?:number;now?:()=>number}){
   if(!nonEmpty(options.clientId)||!nonEmpty(options.clientSecret)||!nonEmpty(options.accessToken))throw new CTraderOpenApiError("CONFIGURATION","cTrader application and account credentials are required");
   if(!validateCTraderDemoAccountId(options.accountId))throw new CTraderOpenApiError("CONFIGURATION","cTrader demo account ID is invalid or exceeds safe integer precision");
@@ -114,12 +116,44 @@ export class CTraderDemoReadOnlyClient {
   });
  }
  #installListeners(socket:CTraderSocket):void{
-  this.#messageListener=(event)=>{const raw=event.data;if(typeof raw!=="string")return;const message=parseCTraderJsonEnvelope(raw);if(!message)return;const pending=this.#pending.get(message.clientMsgId);if(!pending)return;clearTimeout(pending.timer);this.#pending.delete(message.clientMsgId);pending.resolve(message);};
+  this.#messageListener=(event)=>{const raw=event.data;if(typeof raw!=="string")return;const message=parseCTraderJsonEnvelope(raw);if(!message)return;if(message.payloadType===CTRADER_OPEN_API_PAYLOAD.SPOT_EVENT){this.#dispatchSpot(message.payload);return;}const pending=this.#pending.get(message.clientMsgId);if(!pending)return;clearTimeout(pending.timer);this.#pending.delete(message.clientMsgId);pending.resolve(message);};
   this.#errorListener=()=>this.#failPending(new CTraderOpenApiError("TRANSPORT","cTrader WebSocket reported a transport error"));
   this.#closeListener=()=>this.#failPending(new CTraderOpenApiError("TRANSPORT","cTrader WebSocket closed unexpectedly"));
   socket.addEventListener("message",this.#messageListener);socket.addEventListener("error",this.#errorListener);socket.addEventListener("close",this.#closeListener);
  }
  #failPending(error:Error):void{for(const p of this.#pending.values()){clearTimeout(p.timer);p.reject(error);}this.#pending.clear();}
+
+ /** Fetches the broker's current symbol catalogue; archived symbols are excluded. */
+ async listSymbols():Promise<CTraderMarketSymbol[]>{
+  if(!this.#accountAuthenticated)throw new CTraderOpenApiError("AUTHENTICATION","Authenticate and reconcile the demo account before requesting symbols");
+  const res=await this.#request(CTRADER_OPEN_API_PAYLOAD.SYMBOLS_LIST_REQ,CTRADER_OPEN_API_PAYLOAD.SYMBOLS_LIST_RES,{ctidTraderAccountId:Number(this.#accountId),includeArchivedSymbols:false});
+  this.#assertNoProviderError(res,"cTrader symbol catalogue failed");
+  if(accountId(res.payload.ctidTraderAccountId)!==this.#accountId||!Array.isArray(res.payload.symbol))throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader symbol catalogue identity or list is invalid");
+  return res.payload.symbol.map((v:unknown)=>{
+   if(!isRecord(v)||!Number.isSafeInteger(v.symbolId)||Number(v.symbolId)<=0||!nonEmpty(v.symbolName))throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader returned a malformed market symbol");
+   return {symbolId:Number(v.symbolId),symbolName:v.symbolName,enabled:v.enabled===true,...(nonEmpty(v.description)?{description:v.description}:{}),...(Number.isSafeInteger(v.symbolCategoryId)?{categoryId:Number(v.symbolCategoryId)}:{})};
+  });
+ }
+ /** Subscribes to live bid/ask events. It is read-only and never places orders. */
+ async subscribeToSpots(symbolIds:number[],onQuote:(quote:CTraderSpotQuote)=>void):Promise<void>{
+  if(!this.#accountAuthenticated)throw new CTraderOpenApiError("AUTHENTICATION","Authenticate and reconcile the demo account before subscribing to prices");
+  if(!Array.isArray(symbolIds)||symbolIds.length<1||symbolIds.length>20||!symbolIds.every(x=>Number.isSafeInteger(x)&&x>0)||new Set(symbolIds).size!==symbolIds.length)throw new CTraderOpenApiError("CONFIGURATION","Provide 1–20 unique valid cTrader symbol IDs");
+  if(typeof onQuote!=="function")throw new TypeError("A quote callback is required");
+  this.#spotHandler=onQuote;
+  const res=await this.#request(CTRADER_OPEN_API_PAYLOAD.SUBSCRIBE_SPOTS_REQ,CTRADER_OPEN_API_PAYLOAD.SUBSCRIBE_SPOTS_RES,{ctidTraderAccountId:Number(this.#accountId),symbolId:symbolIds,subscribeToSpotTimestamp:true});
+  this.#assertNoProviderError(res,"cTrader spot subscription failed");
+  if(accountId(res.payload.ctidTraderAccountId)!==this.#accountId)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","cTrader spot subscription acknowledged a different account");
+ }
+ #dispatchSpot(payload:Record<string,unknown>):void{
+  if(!this.#accountAuthenticated||!this.#spotHandler||accountId(payload.ctidTraderAccountId)!==this.#accountId)return;
+  if(!Number.isSafeInteger(payload.symbolId)||Number(payload.symbolId)<=0)return;
+  const bid=payload.bid===undefined?undefined:Number(payload.bid)/100000;
+  const ask=payload.ask===undefined?undefined:Number(payload.ask)/100000;
+  if((bid!==undefined&&(!Number.isFinite(bid)||bid<=0))||(ask!==undefined&&(!Number.isFinite(ask)||ask<=0))||(bid===undefined&&ask===undefined))return;
+  if(bid!==undefined&&ask!==undefined&&ask<bid)return;
+  const timestamp=Number.isSafeInteger(payload.timestamp)?Number(payload.timestamp):this.#now();
+  try{this.#spotHandler({accountId:this.#accountId,symbolId:Number(payload.symbolId),...(bid!==undefined?{bid}:{}),...(ask!==undefined?{ask}:{}),timestamp,receivedAt:this.#now()});}catch{}
+ }
  #request(payloadType:number,expectedType:number,payload:Record<string,unknown>):Promise<CTraderJsonEnvelope>{
   const socket=this.#socket;if(!socket||socket.readyState!==1)return Promise.reject(new CTraderOpenApiError("TRANSPORT","cTrader WebSocket is not open"));
   const id=randomUUID().replace(/-/g,"");
