@@ -60,7 +60,8 @@ export class CTraderDemoReadOnlyClient {
  readonly #clientId:string;readonly #clientSecret:string;readonly #accessToken:string;readonly #accountId:string;
  readonly #socketFactory:CTraderSocketFactory;readonly #timeoutMs:number;readonly #now:()=>number;
  #socket:CTraderSocket|null=null;#messageListener:((e:CTraderSocketEvent)=>void)|null=null;#errorListener:((e:CTraderSocketEvent)=>void)|null=null;#closeListener:((e:CTraderSocketEvent)=>void)|null=null;
- #pending=new Map<string,{resolve:(v:CTraderJsonEnvelope)=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>}>();\n #accountAuthenticated=false;#spotHandler:((quote:CTraderSpotQuote)=>void)|null=null;
+ #pending=new Map<string,{resolve:(v:CTraderJsonEnvelope)=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>}>();
+ #accountAuthenticated=false;#spotHandler:((quote:CTraderSpotQuote)=>void)|null=null;
  constructor(options:{clientId:string;clientSecret:string;accessToken:string;accountId:string;socketFactory?:CTraderSocketFactory;timeoutMs?:number;now?:()=>number}){
   if(!nonEmpty(options.clientId)||!nonEmpty(options.clientSecret)||!nonEmpty(options.accessToken))throw new CTraderOpenApiError("CONFIGURATION","cTrader application and account credentials are required");
   if(!validateCTraderDemoAccountId(options.accountId))throw new CTraderOpenApiError("CONFIGURATION","cTrader demo account ID is invalid or exceeds safe integer precision");
