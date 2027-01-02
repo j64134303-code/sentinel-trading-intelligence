@@ -132,3 +132,24 @@ test("OANDA live routes reject missing credentials, bad symbols and stale prices
   assert.equal(stale.status,502);
  });
 });
+
+test("live OANDA scan consumes broker quote and completed broker candles but never authorises execution",async()=>{
+ await withFetch(async(input,init)=>{
+  const url=new URL(String(input));
+  assert.equal(url.hostname,"api-fxtrade.oanda.com");
+  assert.equal(init?.method,"GET");
+  if(url.pathname.endsWith("/pricing"))return new Response(JSON.stringify({time:new Date().toISOString(),prices:[{instrument:"EUR_USD",status:"tradeable",time:new Date().toISOString(),bids:[{price:"1.10000",liquidity:1000000}],asks:[{price:"1.10020",liquidity:1000000}]}]}),{status:200});
+  assert.match(url.pathname,/\/instruments\/EUR_USD\/candles$/);
+  const now=Date.now();
+  return new Response(JSON.stringify({instrument:"EUR_USD",granularity:"M5",candles:Array.from({length:30},(_,i)=>({time:new Date(now-(30-i)*300_000).toISOString(),mid:{o:"1.1000",h:"1.1010",l:"1.0990",c:"1.1005"},volume:25,complete:true}))}),{status:200});
+ },async()=>{
+  const response=await worker.fetch(new Request("https://sentinel.test/market/oanda/scan?instrument=EUR_USD&granularity=M5&count=30",{headers:auth}),liveOandaEnv);
+  const body=await response.json() as Record<string,unknown>;
+  assert.equal(response.status,200);assert.equal(body.status,"LIVE_SCREENED_SINGLE_SOURCE");
+  assert.equal(body.executionEligible,false);assert.equal(body.accuracyClaim,false);
+  assert.equal(body.providerId,"oanda");assert.equal(body.completedCandles,30);
+  assert.ok(Array.isArray(body.limitations));
+  const opportunity=body.opportunity as Record<string,unknown>;
+  assert.ok(["NO_TRADE","WATCH"].includes(String(opportunity.decision)));
+ });
+});
