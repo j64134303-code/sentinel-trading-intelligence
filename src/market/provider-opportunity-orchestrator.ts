@@ -83,7 +83,15 @@ async function scanProviderReads(
   const reads:SourceRead[]=[...providedReads];
   const good=reads.filter((x):x is SourceRead&{quote:NonNullable<SourceRead["quote"]>;candles:ProviderCandle[]}=>!!x.quote&&!!x.candles);
   const rejected=reads.filter(x=>x.error).map(x=>({providerId:x.source.provider.providerId,reason:x.error!}));
-  const assessment=assessQuoteConsensus(good.map(x=>x.quote),request.instrument,request.now,request.quotePolicy??DEFAULT_QUOTE_POLICY);
+  const identityMismatches=good.filter(x =>
+    x.quote.providerId !== x.source.provider.providerId ||
+    x.quote.providerGroup !== x.source.provider.independenceGroup
+  );
+  for (const mismatch of identityMismatches) {
+    rejected.push({providerId:mismatch.source.provider.providerId,reason:"Quote provider identity or independence group does not match the registered provider"});
+    reasons.push("Provider quote identity and registered independence group do not match");
+  }
+  const assessment=assessQuoteConsensus(good.filter(x=>!identityMismatches.includes(x)).map(x=>x.quote),request.instrument,request.now,request.quotePolicy??DEFAULT_QUOTE_POLICY);
   rejected.push(...assessment.rejected);
   if(good.length!==sources.length)reasons.push("One or more providers failed; partial-source scans are blocked");
   if(!assessment.safe)reasons.push(...assessment.reasons);
@@ -203,8 +211,8 @@ export async function evaluateAcrossProviders(
     const quote = read.quote;
     const snapshot = context.decision?.snapshot;
     const sourceMatch = snapshot?.sources?.some(s =>
-      s.id === quote.providerId && s.bid === quote.bid && s.ask === quote.ask &&
-      s.observedAt === quote.eventAt
+      s.id === quote.providerId && s.independenceGroup === quote.providerGroup &&
+      s.bid === quote.bid && s.ask === quote.ask && s.observedAt === quote.eventAt
     );
     const micro = context.microstructure;
     const barsMatch = sameBars(context.bars, read.candles) &&
