@@ -231,7 +231,7 @@ test("OANDA account-state endpoint reports count mismatches and fails closed on 
 test("cTrader demo quote endpoint requires configured demo-only credentials and a valid symbol",async()=>{
  const missing=await worker.fetch(new Request("https://sentinel.test/market/ctrader/demo/quote?symbol=EURUSD",{headers:auth}),env);
  assert.equal(missing.status,503);
- const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_ACCESS_TOKEN:"access-token",CTRADER_DEMO_ACCOUNT_ID:"1234567890123"};
+ const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_REFRESH_TOKEN:"refresh-token-value-that-is-long-enough",CTRADER_DEMO_ACCOUNT_ID:"1234567890123"};
  const invalid=await worker.fetch(new Request("https://sentinel.test/market/ctrader/demo/quote?symbol=EUR/USD",{headers:auth}),configured);
  assert.equal(invalid.status,400);
 });
@@ -266,7 +266,7 @@ test("cTrader demo quote route opens, authenticates, reads a fresh quote and clo
  const original=(globalThis as unknown as {WebSocket?:unknown}).WebSocket;
  Object.defineProperty(globalThis,"WebSocket",{value:RouteSocket,configurable:true,writable:true});
  try{
-  const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_ACCESS_TOKEN:"access-token",CTRADER_DEMO_ACCOUNT_ID:accountId};
+  const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_REFRESH_TOKEN:"refresh-token-value-that-is-long-enough",CTRADER_DEMO_ACCOUNT_ID:accountId,CTRADER_TOKEN_VAULT:{idFromName:(name:string)=>name,get:()=>({fetch:async()=>new Response(JSON.stringify({accessToken:"access-token-from-vault"}),{status:200,headers:{"content-type":"application/json"}})})}}};
   const response=await worker.fetch(new Request("https://sentinel.test/market/ctrader/demo/quote?symbol=EURUSD",{headers:auth}),configured);
   const body=await response.json() as Record<string,unknown>;
   assert.equal(response.status,200);assert.equal(body.status,"DEMO_READ_ONLY_FRESH_QUOTE");
