@@ -2,7 +2,7 @@
 
 Sentinel's desired 95–98% accuracy is an acceptance target, not a promised result.
 
-`assessForecastAccuracy` evaluates completed, explicitly declared out-of-sample forecasts for one exact symbol, asset class, horizon and model version. It reports three-class UP/DOWN/FLAT accuracy, per-class recall, forecast coverage, a 95% Wilson lower confidence bound, multiclass Brier score, log loss and realised net return after costs.
+`assessForecastAccuracy` evaluates completed, explicitly declared out-of-sample forecasts for one exact symbol, asset class, horizon and model version. It reports three-class UP/DOWN/FLAT accuracy, per-class recall, per-regime accuracy and net returns, forecast coverage, a 95% Wilson lower confidence bound, multiclass Brier score, log loss and realised net return after costs.
 
 All observations, including abstentions, remain in the coverage denominator. The evaluator requires minimum sample counts overall and for each outcome class. A target passes only when every configured metric passes. It never authorises orders.
 
