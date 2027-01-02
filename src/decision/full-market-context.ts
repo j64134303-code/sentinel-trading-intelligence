@@ -69,8 +69,8 @@ export function decideWithFullMarketContext(input: FullMarketContextInput): Full
       input.microstructure.now !== input.decision.now || input.microstructure.observedAt > input.decision.now) {
     reasons.push("Microstructure evidence does not match the decision instrument and timestamp");
   }
-  if (micro.status !== "READY" || !micro.readyForOpportunityReview) {
-    reasons.push("Microstructure evidence is not fully ready: " + micro.findings.map(x => x.message).join("; "));
+  if (!micro.readyForOpportunityReview || micro.status === "BLOCK" || micro.status === "WAIT") {
+    reasons.push("Microstructure evidence is not eligible for opportunity review: " + micro.findings.map(x => x.message).join("; "));
   }
   if (driver.status !== "READY") reasons.push(...driver.findings.map(x => x.message));
   if (input.portfolio.asOf !== input.decision.now) reasons.push("Portfolio and market decision timestamps do not match");
