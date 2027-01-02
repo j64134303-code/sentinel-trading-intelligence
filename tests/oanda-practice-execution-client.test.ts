@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {OandaPracticeExecutionClient,OandaPracticeExecutionError,type OandaDemoAuthorization} from "../src/execution/oanda-practice-execution-client.ts";
 const auth:OandaDemoAuthorization={environment:"PRACTICE",demoExecutionEnabled:true,explicitApproval:true,systemId:"sys-1",strategyId:"strat-1",accountId:"101-001-1234567-001",proposalId:"proposal-1",approvalReference:"approval-123"};
 const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json"}});
-const client=(fetchImpl:typeof fetch)=>new OandaPracticeExecutionClient({environment:"PRACTICE",token:"practice-token-long-enough",fetchImpl});
+const authorizer={authorize:async(a:OandaDemoAuthorization)=>a.explicitApproval===true&&a.environment==="PRACTICE"};
+const client=(fetchImpl:typeof fetch)=>new OandaPracticeExecutionClient({environment:"PRACTICE",token:"practice-token-long-enough",authorizer,fetchImpl});
 test("Practice adapter hardcodes practice host and submits only after exact demo approval",async()=>{
  let seenUrl="",seenMethod="",seenBody:any;
  const c=client(async(input,init)=>{seenUrl=String(input);seenMethod=String(init?.method);seenBody=JSON.parse(String(init?.body));return response({lastTransactionID:"9001",orderCreateTransaction:{id:"8999",instrument:"EUR_USD"}} ,201);});
@@ -32,5 +33,5 @@ test("Practice account verification checks exact account identity",async()=>{
  const a=await c.verifyAccount(auth.accountId);assert.equal(a.accountId,auth.accountId);assert.equal(a.NAV,10000);
 });
 test("Practice adapter never accepts a live environment",()=>{
- assert.throws(()=>new OandaPracticeExecutionClient({environment:"LIVE" as "PRACTICE",token:"practice-token-long-enough"}),TypeError);
+ assert.throws(()=>new OandaPracticeExecutionClient({environment:"LIVE" as "PRACTICE",token:"practice-token-long-enough",authorizer}),TypeError);
 });
