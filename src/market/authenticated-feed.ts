@@ -105,6 +105,7 @@ export class AuthenticatedMarketFeedIntake {
   if(state.authFailures>=this.policy.maxConsecutiveAuthFailures)state.halted=true;
   return {status:"BLOCKED",providerId,reason,providerHalted:state.halted};
  }
+ currentServerTime():number{return this.clock.now();}
  inspectProvider(providerId:string):{registered:boolean;halted:boolean;consecutiveAuthFailures:number;lastSequences:Record<string,number>}{
   const r=this.runtime.get(providerId);
   return {registered:this.registrations.has(providerId),halted:r?.halted??false,consecutiveAuthFailures:r?.authFailures??0,lastSequences:Object.fromEntries(r?.lastSequenceBySymbol??[])};
