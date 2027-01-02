@@ -37,6 +37,18 @@ export default {
   const authorization=request.headers.get("authorization")??"";
   const supplied=authorization.startsWith("Bearer ")?authorization.slice(7):"";
   if(!supplied||!constantTimeEqual(supplied,env.SENTINEL_API_ACCESS_TOKEN))return json({error:"unauthorized"},401);
+  if(url.pathname==="/market/oanda/account-state"){
+   if(!env.OANDA_API_TOKEN||env.OANDA_API_TOKEN.length<16||!env.OANDA_ACCOUNT_ID||!/^[A-Za-z0-9_-]{3,128}$/.test(env.OANDA_ACCOUNT_ID)||env.OANDA_ENVIRONMENT!=="LIVE_READ_ONLY")return json({error:"oanda_live_read_only_not_configured"},503);
+   try{
+    const client=new OandaReadOnlyClient({environment:"LIVE_READ_ONLY",token:env.OANDA_API_TOKEN});
+    const [account,exposure]=await Promise.all([client.readAccountSummary(env.OANDA_ACCOUNT_ID),client.readAccountExposure(env.OANDA_ACCOUNT_ID)]);
+    const countsMatch=account.openTradeCount===exposure.openTrades.length&&account.openPositionCount===exposure.openPositions.length&&account.pendingOrderCount===exposure.pendingOrders.length;
+    return json({status:countsMatch?"LIVE_ACCOUNT_STATE_READ_ONLY":"ACCOUNT_STATE_MISMATCH",executionEligible:false,accountId:account.id,currency:account.currency,balance:account.balance,equity:account.NAV,marginAvailable:account.marginAvailable,marginUsed:account.marginUsed,reportedCounts:{openTrades:account.openTradeCount,openPositions:account.openPositionCount,pendingOrders:account.pendingOrderCount},observedCounts:{openTrades:exposure.openTrades.length,openPositions:exposure.openPositions.length,pendingOrders:exposure.pendingOrders.length},countsMatch,observedAt:exposure.observedAt,openTrades:exposure.openTrades,openPositions:exposure.openPositions,pendingOrders:exposure.pendingOrders,useForSizing:false});
+   }catch(error){
+    if(error instanceof OandaApiError){const status=error.category==="UNAUTHENTICATED"?401:error.category==="NOT_FOUND"?404:error.category==="RATE_LIMITED"?429:error.category==="INVALID_RESPONSE"?502:503;return json({error:error.category,message:error.message},status);}
+    return json({error:"oanda_account_state_unavailable"},503);
+   }
+  }
   if(url.pathname==="/market/oanda/account-summary"){
    if(!env.OANDA_API_TOKEN||env.OANDA_API_TOKEN.length<16||!env.OANDA_ACCOUNT_ID||!/^[A-Za-z0-9_-]{3,128}$/.test(env.OANDA_ACCOUNT_ID)||env.OANDA_ENVIRONMENT!=="LIVE_READ_ONLY")return json({error:"oanda_live_read_only_not_configured"},503);
    try{
