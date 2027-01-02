@@ -227,3 +227,11 @@ test("OANDA account-state endpoint reports count mismatches and fails closed on 
   assert.equal(body.executionEligible,false);
  });
 });
+
+test("cTrader demo quote endpoint requires configured demo-only credentials and a valid symbol",async()=>{
+ const missing=await worker.fetch(new Request("https://sentinel.test/market/ctrader/demo/quote?symbol=EURUSD",{headers:auth}),env);
+ assert.equal(missing.status,503);
+ const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_ACCESS_TOKEN:"access-token",CTRADER_DEMO_ACCOUNT_ID:"1234567890123"};
+ const invalid=await worker.fetch(new Request("https://sentinel.test/market/ctrader/demo/quote?symbol=EUR/USD",{headers:auth}),configured);
+ assert.equal(invalid.status,400);
+});
