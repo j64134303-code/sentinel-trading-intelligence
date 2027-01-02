@@ -87,6 +87,7 @@ export class CTraderDemoReadOnlyClient {
    const auth=await this.#request(CTRADER_OPEN_API_PAYLOAD.ACCOUNT_AUTH_REQ,CTRADER_OPEN_API_PAYLOAD.ACCOUNT_AUTH_RES,{ctidTraderAccountId:Number(this.#accountId),accessToken:this.#accessToken});
    this.#assertNoProviderError(auth,"cTrader account authentication failed");
    if(accountId(auth.payload.ctidTraderAccountId)!==this.#accountId)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","cTrader authenticated a different account");
+   this.#accountAuthenticated=true;
    const traderRes=await this.#request(CTRADER_OPEN_API_PAYLOAD.TRADER_REQ,CTRADER_OPEN_API_PAYLOAD.TRADER_RES,{ctidTraderAccountId:Number(this.#accountId)});
    this.#assertNoProviderError(traderRes,"cTrader trader snapshot failed");
    if(accountId(traderRes.payload.ctidTraderAccountId)!==this.#accountId||!isRecord(traderRes.payload.trader))throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader trader snapshot identity or body is invalid");
