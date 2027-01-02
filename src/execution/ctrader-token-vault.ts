@@ -23,6 +23,7 @@ function validRedirectUri(value:string):boolean{
 export class CTraderTokenVault {
   readonly #storage:VaultStorage;
   #refreshInFlight:Promise<StoredTokenBundle>|null=null;
+  #authorizationCallbackInFlight=false;
   constructor(state:VaultState,_env:unknown){this.#storage=state.storage;}
 
   async beginAuthorization(redirectUri:string,now=Date.now()):Promise<string>{
@@ -35,6 +36,9 @@ export class CTraderTokenVault {
   }
 
   async completeAuthorization(input:{code:string;state:string;redirectUri:string;clientId:string;clientSecret:string},now=Date.now()):Promise<{connected:true;expiresAt:number}>{
+    if(this.#authorizationCallbackInFlight)throw new Error("A cTrader OAuth callback is already being processed");
+    this.#authorizationCallbackInFlight=true;
+    try{
     if(!nonEmpty(input.code)||!nonEmpty(input.state)||!nonEmpty(input.clientId)||!nonEmpty(input.clientSecret)||!validRedirectUri(input.redirectUri))
       throw new Error("Invalid cTrader OAuth callback");
     const pending=await this.#storage.get<StoredAuthorizationState>("oauth_state");
@@ -50,6 +54,7 @@ export class CTraderTokenVault {
     const bundle:StoredTokenBundle={accessToken:tokens.accessToken,refreshToken:tokens.refreshToken,expiresAt:now+tokens.expiresIn*1000,updatedAt:now};
     await this.#storage.put("token_bundle",bundle);
     return {connected:true,expiresAt:bundle.expiresAt};
+    }finally{this.#authorizationCallbackInFlight=false;}
   }
 
   async getValidTokens(clientId:string,clientSecret:string,now=Date.now()):Promise<{accessToken:string;expiresAt:number}>{
