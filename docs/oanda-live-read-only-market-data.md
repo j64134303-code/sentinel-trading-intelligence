@@ -4,6 +4,7 @@ The Cloudflare Worker exposes authenticated GET-only endpoints backed by the off
 
 - `GET /market/oanda/quote?instrument=EUR_USD`
 - `GET /market/oanda/candles?instrument=EUR_USD&granularity=M5&count=120`
+- `GET /market/oanda/scan?instrument=EUR_USD&granularity=M5&count=120`
 
 Both require the Sentinel Worker bearer token. The provider additionally requires three Cloudflare Worker secrets, installed by the deployment workflow from GitHub Actions secrets:
 
@@ -13,7 +14,7 @@ Both require the Sentinel Worker bearer token. The provider additionally require
 
 The Worker refuses the OANDA route if any credential is absent or the environment is not explicitly LIVE_READ_ONLY. Quotes are rejected if their source timestamp is older than five seconds or more than 500 ms in the future. The endpoints validate instrument identity, two-sided pricing, OHLC integrity and candle ordering. Upstream authentication, rate limits, invalid responses and outages are returned as failures, not synthetic data.
 
-Every response is labelled `LIVE_READ_ONLY` and `executionEligible:false`. The adapter does not place orders, modify positions, or establish that a price is executable for a proposed order. A single provider is not independent consensus and cannot satisfy the platform's multi-source safety gate by itself.
+Every response is labelled `LIVE_READ_ONLY` and `executionEligible:false`. The scan endpoint runs the existing deterministic opportunity scanner over the live broker quote and completed broker candles. It returns only a single-source screening result (NO_TRADE or WATCH), not a probability forecast. It refuses insufficient or stale completed bars. The adapter does not place orders, modify positions, or establish that a price is executable for a proposed order. A single provider is not independent consensus and cannot satisfy the platform's multi-source safety gate by itself.
 
 ## Configure
 
