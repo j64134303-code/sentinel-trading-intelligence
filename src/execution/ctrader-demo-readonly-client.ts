@@ -100,6 +100,31 @@ export class CTraderDemoReadOnlyClient {
    return {brokerId:"ctrader",accountId:this.#accountId,environment:"DEMO",authenticated:true,permissionScope:scope==="SCOPE_VIEW"||scope==="SCOPE_TRADE"?scope:"UNKNOWN",trader:traderRes.payload.trader,positions, pendingOrders:orders,observedAt:this.#now()};
   }catch(error){this.close();if(error instanceof CTraderOpenApiError)throw error;throw new CTraderOpenApiError("TRANSPORT","cTrader connection or reconciliation failed");}
  }
+ /** Opens a bounded one-symbol read session and resolves only on a fresh broker spot event. */
+ async readFreshSpotQuote(symbolId:number,maxAgeMs=5000):Promise<CTraderSpotQuote>{
+  if(!this.#accountAuthenticated)throw new CTraderOpenApiError("AUTHENTICATION","Authenticate and reconcile the demo account before reading a quote");
+  if(!Number.isSafeInteger(symbolId)||symbolId<=0||!Number.isSafeInteger(maxAgeMs)||maxAgeMs<250||maxAgeMs>5000)
+   throw new CTraderOpenApiError("CONFIGURATION","A valid symbol ID and 250–5000ms freshness limit are required");
+  const symbols=await this.listSymbols();
+  const symbol=symbols.find(x=>x.symbolId===symbolId&&x.enabled);
+  if(!symbol)throw new CTraderOpenApiError("CONFIGURATION","Requested cTrader symbol is unavailable or disabled");
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  let quoteResolve:(quote:CTraderSpotQuote)=>void=()=>{};
+  let quoteReject:(error:Error)=>void=()=>{};
+  const quotePromise=new Promise<CTraderSpotQuote>((resolve,reject)=>{quoteResolve=resolve;quoteReject=reject;});
+  timer=setTimeout(()=>quoteReject(new CTraderOpenApiError("TIMEOUT","No fresh cTrader quote arrived within the bounded read window")),this.#timeoutMs);
+  try{
+   await this.subscribeToSpots([symbolId],quote=>{
+    const age=this.#now()-quote.timestamp;
+    if(age< -500||age>maxAgeMs)return;
+    quoteResolve(quote);
+   });
+   return await quotePromise;
+  }catch(error){
+   if(error instanceof CTraderOpenApiError)throw error;
+   throw new CTraderOpenApiError("TRANSPORT","cTrader fresh quote read failed");
+  }finally{if(timer)clearTimeout(timer);}
+ }
  close():void{
   const socket=this.#socket;this.#socket=null;
   if(socket&&this.#messageListener)socket.removeEventListener?.("message",this.#messageListener);
