@@ -86,7 +86,7 @@ export class OandaPracticeExecutionClient {
   if(!record(payload)||!record(payload.account)||payload.account.id!==accountId||!nonEmpty(payload.account.currency))throw new OandaPracticeExecutionError("INVALID_RESPONSE","Practice account identity or summary is invalid");
   const a=payload.account;const balance=numberString(a.balance),NAV=numberString(a.NAV);
   if(!Number.isFinite(balance)||!Number.isFinite(NAV)||NAV<=0||!Number.isSafeInteger(a.openTradeCount))throw new OandaPracticeExecutionError("INVALID_RESPONSE","Practice account numeric state is invalid");
-  return {accountId,currency:a.currency,balance,NAV,openTradeCount:a.openTradeCount as number};
+  return {accountId,currency:a.currency as string,balance,NAV,openTradeCount:a.openTradeCount as number};
  }
  async submitMarketOrder(accountId:string,request:OandaPracticeOrderRequest,authorization:OandaDemoAuthorization):Promise<OandaPracticeOrderResult>{
   await this.#authorize(authorization,accountId);
