@@ -38,11 +38,16 @@ export function calculateInstrumentPositionSize(input: InstrumentSizingInput): I
       input.stopPrice <= 0 || input.entryPrice === input.stopPrice ||
       input.quoteToAccountRate <= 0 || input.tickValuePerQuantityQuote <= 0 ||
       input.marginPerQuantityAccount <= 0 || spec.tickSize <= 0 ||
-      spec.minQuantity <= 0 || spec.quantityStep <= 0 || spec.maxLeverage <= 0) return null;
+      spec.minQuantity <= 0 || spec.quantityStep <= 0 || spec.maxLeverage <= 0 ||
+      (input.estimatedRoundTripCostPerQuantityAccount !== undefined &&
+        input.estimatedRoundTripCostPerQuantityAccount < 0) ||
+      (spec.fractionalQuantityAllowed !== true && spec.fractionalQuantityAllowed !== false) ||
+      (spec.fractionalQuantityAllowed === false &&
+        (!Number.isInteger(spec.minQuantity) || !Number.isInteger(spec.quantityStep)))) return null;
   const distance = Math.abs(input.entryPrice - input.stopPrice);
   const stopTicks = Math.ceil(distance / spec.tickSize - 1e-10);
   if (!Number.isSafeInteger(stopTicks) || stopTicks < 1) return null;
-  const costPerQuantity = Math.max(0, input.estimatedRoundTripCostPerQuantityAccount ?? 0);
+  const costPerQuantity = input.estimatedRoundTripCostPerQuantityAccount ?? 0;
   const stopLossPerQuantity = stopTicks * input.tickValuePerQuantityQuote * input.quoteToAccountRate;
   const totalRiskPerQuantity = stopLossPerQuantity + costPerQuantity;
   if (!Number.isFinite(totalRiskPerQuantity) || totalRiskPerQuantity <= 0) return null;
