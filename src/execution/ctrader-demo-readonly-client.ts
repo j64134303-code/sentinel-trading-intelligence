@@ -117,7 +117,7 @@ export class CTraderDemoReadOnlyClient {
   });
  }
  #installListeners(socket:CTraderSocket):void{
-  this.#messageListener=(event)=>{const raw=event.data;if(typeof raw!=="string")return;const message=parseCTraderJsonEnvelope(raw);if(!message)return;if(message.payloadType===CTRADER_OPEN_API_PAYLOAD.SPOT_EVENT){this.#dispatchSpot(message.payload);return;}const pending=this.#pending.get(message.clientMsgId);if(!pending)return;clearTimeout(pending.timer);this.#pending.delete(message.clientMsgId);pending.resolve(message);};
+  this.#messageListener=(event)=>{const raw=event.data;if(typeof raw!=="string")return;let decoded:unknown;try{decoded=JSON.parse(raw);}catch{return;}if(isRecord(decoded)&&decoded.payloadType===CTRADER_OPEN_API_PAYLOAD.SPOT_EVENT&&isRecord(decoded.payload)){this.#dispatchSpot(decoded.payload);return;}const message=parseCTraderJsonEnvelope(decoded);if(!message)return;const pending=this.#pending.get(message.clientMsgId);if(!pending)return;clearTimeout(pending.timer);this.#pending.delete(message.clientMsgId);pending.resolve(message);};
   this.#errorListener=()=>this.#failPending(new CTraderOpenApiError("TRANSPORT","cTrader WebSocket reported a transport error"));
   this.#closeListener=()=>this.#failPending(new CTraderOpenApiError("TRANSPORT","cTrader WebSocket closed unexpectedly"));
   socket.addEventListener("message",this.#messageListener);socket.addEventListener("error",this.#errorListener);socket.addEventListener("close",this.#closeListener);
