@@ -16,8 +16,8 @@ const snapshot: MarketSnapshot = {
   symbol: "EURUSD", observedAt: now,
   candles,
   sources: [
-    { id: "feed-a", bid: 103.89, ask: 103.91, observedAt: now },
-    { id: "feed-b", bid: 103.89, ask: 103.91, observedAt: now }
+    { id: "feed-a", independenceGroup: "vendor-a", bid: 103.89, ask: 103.91, observedAt: now },
+    { id: "feed-b", independenceGroup: "vendor-b", bid: 103.89, ask: 103.91, observedAt: now }
   ],
   spreadBps: 1, eventRisk: 0.1
 };
@@ -154,4 +154,22 @@ test("decision engine fails closed on malformed supplied event calendar", () => 
   });
   assert.equal(result.verdict,"WAIT");
   assert.equal(result.orderSubmitted,false);
+});
+
+test("core snapshot rejects multiple feed IDs owned by the same provider group", () => {
+  const sameVendor = { ...snapshot, sources: [
+    { ...snapshot.sources[0], independenceGroup: "same-vendor" },
+    { ...snapshot.sources[1], independenceGroup: "same-vendor" }
+  ] };
+  const errors = validateSnapshot(sameVendor, now, DEFAULT_LIMITS);
+  assert.ok(errors.some(x => x.includes("distinct independent price-source groups")));
+  assert.equal(decide({ ...base, snapshot: sameVendor, long: goodLong }).verdict, "BLOCK");
+});
+test("core snapshot rejects a source with no provider independence identity", () => {
+  const missingGroup = { ...snapshot, sources: [
+    snapshot.sources[0],
+    { ...snapshot.sources[1], independenceGroup: "" }
+  ] };
+  const errors = validateSnapshot(missingGroup, now, DEFAULT_LIMITS);
+  assert.ok(errors.some(x => x.includes("missing its verified independence group")));
 });
