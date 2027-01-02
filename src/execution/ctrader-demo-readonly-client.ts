@@ -1,4 +1,3 @@
-import {randomUUID} from "node:crypto";
 import {CTRADER_DEMO_JSON_ENDPOINT,CTRADER_OPEN_API_PAYLOAD,createCTraderJsonEnvelope,parseCTraderJsonEnvelope,type CTraderJsonEnvelope,validateCTraderDemoAccountId} from "./ctrader-openapi-json.ts";
 
 export interface CTraderSocketEvent {data?:unknown;error?:unknown;reason?:unknown;code?:number;}
@@ -61,7 +60,7 @@ export class CTraderDemoReadOnlyClient {
  readonly #socketFactory:CTraderSocketFactory;readonly #timeoutMs:number;readonly #now:()=>number;
  #socket:CTraderSocket|null=null;#messageListener:((e:CTraderSocketEvent)=>void)|null=null;#errorListener:((e:CTraderSocketEvent)=>void)|null=null;#closeListener:((e:CTraderSocketEvent)=>void)|null=null;
  #pending=new Map<string,{resolve:(v:CTraderJsonEnvelope)=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>}>();
- #accountAuthenticated=false;#spotHandler:((quote:CTraderSpotQuote)=>void)|null=null;
+ #accountAuthenticated=false;#spotHandler:((quote:CTraderSpotQuote)=>void)|null=null;#subscribedSymbolIds=new Set<number>();
  constructor(options:{clientId:string;clientSecret:string;accessToken:string;accountId:string;socketFactory?:CTraderSocketFactory;timeoutMs?:number;now?:()=>number}){
   if(!nonEmpty(options.clientId)||!nonEmpty(options.clientSecret)||!nonEmpty(options.accessToken))throw new CTraderOpenApiError("CONFIGURATION","cTrader application and account credentials are required");
   if(!validateCTraderDemoAccountId(options.accountId))throw new CTraderOpenApiError("CONFIGURATION","cTrader demo account ID is invalid or exceeds safe integer precision");
@@ -107,7 +106,8 @@ export class CTraderDemoReadOnlyClient {
   if(socket&&this.#errorListener)socket.removeEventListener?.("error",this.#errorListener);
   if(socket&&this.#closeListener)socket.removeEventListener?.("close",this.#closeListener);
   for(const p of this.#pending.values()){clearTimeout(p.timer);p.reject(new CTraderOpenApiError("TRANSPORT","cTrader connection closed"));}
-  this.#pending.clear();try{socket?.close(1000,"Sentinel read-only session complete");}catch{}
+  this.#pending.clear();this.#accountAuthenticated=false;this.#spotHandler=null;this.#subscribedSymbolIds.clear();
+  try{socket?.close(1000,"Sentinel read-only session complete");}catch{}
  }
  #waitOpen(socket:CTraderSocket):Promise<void>{
   return new Promise((resolve,reject)=>{
@@ -145,20 +145,24 @@ export class CTraderDemoReadOnlyClient {
   const res=await this.#request(CTRADER_OPEN_API_PAYLOAD.SUBSCRIBE_SPOTS_REQ,CTRADER_OPEN_API_PAYLOAD.SUBSCRIBE_SPOTS_RES,{ctidTraderAccountId:Number(this.#accountId),symbolId:symbolIds,subscribeToSpotTimestamp:true});
   this.#assertNoProviderError(res,"cTrader spot subscription failed");
   if(accountId(res.payload.ctidTraderAccountId)!==this.#accountId)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","cTrader spot subscription acknowledged a different account");
+  for(const id of symbolIds)this.#subscribedSymbolIds.add(id);
  }
  #dispatchSpot(payload:Record<string,unknown>):void{
   if(!this.#accountAuthenticated||!this.#spotHandler||accountId(payload.ctidTraderAccountId)!==this.#accountId)return;
-  if(!Number.isSafeInteger(payload.symbolId)||Number(payload.symbolId)<=0)return;
+  if(!Number.isSafeInteger(payload.symbolId)||Number(payload.symbolId)<=0||!this.#subscribedSymbolIds.has(Number(payload.symbolId)))return;
   const bid=payload.bid===undefined?undefined:Number(payload.bid)/100000;
   const ask=payload.ask===undefined?undefined:Number(payload.ask)/100000;
   if((bid!==undefined&&(!Number.isFinite(bid)||bid<=0))||(ask!==undefined&&(!Number.isFinite(ask)||ask<=0))||(bid===undefined&&ask===undefined))return;
   if(bid!==undefined&&ask!==undefined&&ask<bid)return;
-  const timestamp=Number.isSafeInteger(payload.timestamp)?Number(payload.timestamp):this.#now();
-  try{this.#spotHandler({accountId:this.#accountId,symbolId:Number(payload.symbolId),...(bid!==undefined?{bid}:{}),...(ask!==undefined?{ask}:{}),timestamp,receivedAt:this.#now()});}catch{}
+  const receivedAt=this.#now();
+  if(!Number.isSafeInteger(payload.timestamp))return;
+  const timestamp=Number(payload.timestamp);
+  if(timestamp<=0||timestamp>receivedAt+2000||receivedAt-timestamp>30000)return;
+  try{this.#spotHandler({accountId:this.#accountId,symbolId:Number(payload.symbolId),...(bid!==undefined?{bid}:{}),...(ask!==undefined?{ask}:{}),timestamp,receivedAt});}catch{}
  }
  #request(payloadType:number,expectedType:number,payload:Record<string,unknown>):Promise<CTraderJsonEnvelope>{
   const socket=this.#socket;if(!socket||socket.readyState!==1)return Promise.reject(new CTraderOpenApiError("TRANSPORT","cTrader WebSocket is not open"));
-  const id=randomUUID().replace(/-/g,"");
+  const id=crypto.randomUUID().replace(/-/g,"");
   const envelope=createCTraderJsonEnvelope(payloadType,payload,id);
   return new Promise((resolve,reject)=>{
    const timer=setTimeout(()=>{this.#pending.delete(id);reject(new CTraderOpenApiError("TIMEOUT","cTrader request timed out"));},this.#timeoutMs);
