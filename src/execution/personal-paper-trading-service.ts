@@ -24,6 +24,7 @@ export type PersonalPaperTradeResult =
 export class SentinelPersonalPaperTradingService {
  private readonly paper:SentinelPaperTradingService;
  constructor(paper:SentinelPaperTradingService) { this.paper=paper; }
+ currentServerTime():number{return this.paper.currentServerTime();}
  async evaluate(request:PersonalPaperTradeRequest):Promise<PersonalPaperTradeResult> {
   const now=this.paper.currentServerTime();
   const authority=evaluateTradeAuthorityWithRisk(request.proposal,request.authorityPolicy,request.riskContext,now,request.approval);
