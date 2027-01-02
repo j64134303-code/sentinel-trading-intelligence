@@ -28,7 +28,7 @@ function setup(journal:PaperJournal={record:async()=> "RECORDED"}) {
  const paper=new SentinelPaperTradingService(intake,auth,journal,policy);
  return new SentinelPersonalPaperTradingService(paper);
 }
-const request=(o:Partial<PersonalPaperTradeRequest>={}):PersonalPaperTradeRequest=>({proposal,authorityPolicy:authority(),riskContext,order:order(),quotes:quotes(),depth:depth(),now,...o});
+const request=(o:Partial<PersonalPaperTradeRequest>={}):PersonalPaperTradeRequest=>({proposal,authorityPolicy:authority(),riskContext,order:order(),quotes:quotes(),depth:depth(),...o});
 
 test("automatic mode passes a matching proposal through authenticated paper execution",async()=>{
  const r=await setup().evaluate(request());assert.equal(r.status,"PAPER_EVALUATED");
