@@ -109,3 +109,12 @@ test("rejects a disabled symbol before subscribing to its prices",async()=>{
  await assert.rejects(()=>c.readFreshSpotQuote(2,5000),(e:unknown)=>e instanceof CTraderOpenApiError&&e.category==="CONFIGURATION");
  c.close();
 });
+
+
+test("discovers only explicitly OAuth-granted cTrader accounts without authenticating a selected account",async()=>{
+ let socket:FakeSocket|undefined;
+ const client=new CTraderDemoReadOnlyClient({clientId:"client-id",clientSecret:"client-secret",accessToken:"access-token",timeoutMs:1000,now:()=>1700000000000,socketFactory:()=>socket=new FakeSocket()});
+ const accounts=await client.discoverGrantedAccounts();
+ assert.deepEqual(accounts,[{ctidTraderAccountId:"1234567890123",isLive:false}]);
+ assert.deepEqual(socket?.sent.map(x=>x.payloadType),[2100,2149]);
+});
