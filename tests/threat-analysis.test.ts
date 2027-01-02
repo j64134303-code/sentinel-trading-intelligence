@@ -11,8 +11,8 @@ const candles: Candle[] = Array.from({ length: 30 }, (_, i) => {
 const snapshot: MarketSnapshot = {
   symbol: "EURUSD", observedAt: now, candles,
   sources: [
-    { id: "a", bid: 100.57, ask: 100.59, observedAt: now },
-    { id: "b", bid: 100.57, ask: 100.59, observedAt: now }
+    { id: "a", independenceGroup: "vendor-a", bid: 100.57, ask: 100.59, observedAt: now },
+    { id: "b", independenceGroup: "vendor-b", bid: 100.57, ask: 100.59, observedAt: now }
   ],
   spreadBps: 2, eventRisk: 0.1
 };
