@@ -4,6 +4,7 @@ import { scanOpportunity } from "../market/opportunity-scanner.ts";
 import { EcbDataApiError, EcbStatisticalDataProvider } from "../market/ecb-statistical-data-provider.ts";
 import { CTraderDemoReadOnlyClient, CTraderOpenApiError } from "../execution/ctrader-demo-readonly-client.ts";
 import { validateCTraderDemoAccountId } from "../execution/ctrader-openapi-json.ts";
+export { CTraderTokenVault } from "../execution/ctrader-token-vault.ts";
 
 interface Env { SENTINEL_API_ACCESS_TOKEN: string; OANDA_API_TOKEN?: string; OANDA_ACCOUNT_ID?: string; OANDA_ENVIRONMENT?: "LIVE_READ_ONLY"; CTRADER_CLIENT_ID?:string; CTRADER_CLIENT_SECRET?:string; CTRADER_ACCESS_TOKEN?:string; CTRADER_DEMO_ACCOUNT_ID?:string; }
 type JsonRecord = Record<string, unknown>;
