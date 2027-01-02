@@ -5,11 +5,15 @@ import { EcbDataApiError, EcbStatisticalDataProvider } from "../market/ecb-stati
 import { CTraderDemoReadOnlyClient, CTraderOpenApiError } from "../execution/ctrader-demo-readonly-client.ts";
 import { validateCTraderDemoAccountId } from "../execution/ctrader-openapi-json.ts";
 import { TwelveDataApiError, TwelveDataResearchProvider } from "../market/twelve-data-research-provider.ts";
+import { MarketObservationStore } from "./market-observation-store.ts";
+export { MarketObservationStore };
 export { CTraderTokenVault } from "../execution/ctrader-token-vault.ts";
 
 interface CTraderVaultStub { fetch(request:Request):Promise<Response>; }
 interface CTraderVaultNamespace { idFromName(name:string):unknown; get(id:unknown):CTraderVaultStub; }
-interface Env { SENTINEL_API_ACCESS_TOKEN: string; TWELVE_DATA_API_KEY?: string; OANDA_API_TOKEN?: string; OANDA_ACCOUNT_ID?: string; OANDA_ENVIRONMENT?: "LIVE_READ_ONLY"; CTRADER_CLIENT_ID?:string; CTRADER_CLIENT_SECRET?:string; CTRADER_REDIRECT_URI?:string; CTRADER_TOKEN_VAULT?:CTraderVaultNamespace; }
+interface ObservationStoreStub { fetch(request:Request):Promise<Response>; }
+interface ObservationStoreNamespace { idFromName(name:string):unknown; get(id:unknown):ObservationStoreStub; }
+interface Env { SENTINEL_API_ACCESS_TOKEN: string; TWELVE_DATA_API_KEY?: string; SENTINEL_MARKET_OBSERVATIONS?:ObservationStoreNamespace; OANDA_API_TOKEN?: string; OANDA_ACCOUNT_ID?: string; OANDA_ENVIRONMENT?: "LIVE_READ_ONLY"; CTRADER_CLIENT_ID?:string; CTRADER_CLIENT_SECRET?:string; CTRADER_REDIRECT_URI?:string; CTRADER_TOKEN_VAULT?:CTraderVaultNamespace; }
 type JsonRecord = Record<string, unknown>;
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const record=(v:unknown):v is JsonRecord=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -30,6 +34,21 @@ async function getJson(url:string):Promise<unknown>{
  finally{clearTimeout(timer);}
 }
 export default {
+ async scheduled(_controller:unknown,env:Env,ctx:{waitUntil(promise:Promise<unknown>):void}):Promise<void>{
+  if(!env.TWELVE_DATA_API_KEY||!env.SENTINEL_MARKET_OBSERVATIONS)return;
+  const work=(async()=>{
+   const store=env.SENTINEL_MARKET_OBSERVATIONS!.get(env.SENTINEL_MARKET_OBSERVATIONS!.idFromName("sentinel-market-observations-v1"));
+   const provider=new TwelveDataResearchProvider({apiKey:env.TWELVE_DATA_API_KEY!});
+   for(const symbol of ["EUR/USD","GBP/USD","USD/JPY"]){
+    try{
+     const now=Date.now(),observation=await provider.midpoint(symbol,now),age=now-observation.eventAt;
+     if(age< -500||age>120_000)continue;
+     await store.fetch(new Request("https://market-observation-store.internal/observations",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(observation)}));
+    }catch{/* Failed symbols are skipped; the next scheduled run retries. */}
+   }
+  })();
+  ctx.waitUntil(work);
+ },
  async fetch(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url);
   const accountSelectionPost=url.pathname==="/market/ctrader/demo/account/select"&&request.method==="POST";
@@ -64,6 +83,18 @@ export default {
   const authorization=request.headers.get("authorization")??"";
   const supplied=authorization.startsWith("Bearer ")?authorization.slice(7):"";
   if(!supplied||!constantTimeEqual(supplied,env.SENTINEL_API_ACCESS_TOKEN))return json({error:"unauthorized"},401);
+  if(url.pathname==="/market/observations"){
+   if(!env.SENTINEL_MARKET_OBSERVATIONS)return json({error:"market_observation_store_not_configured",executionEligible:false},503);
+   const symbol=(url.searchParams.get("symbol")??"").toUpperCase();
+   if(!/^[A-Z]{3}\/[A-Z]{3}$/.test(symbol))return json({error:"invalid_forex_symbol",executionEligible:false},400);
+   try{
+    const store=env.SENTINEL_MARKET_OBSERVATIONS.get(env.SENTINEL_MARKET_OBSERVATIONS.idFromName("sentinel-market-observations-v1"));
+    const response=await store.fetch(new Request("https://market-observation-store.internal/observations?symbol="+encodeURIComponent(symbol)));
+    if(!response.ok)return json({error:"market_observation_store_unavailable",executionEligible:false},503);
+    const body=await response.json() as Record<string,unknown>;
+    return json({...body,executionEligible:false});
+   }catch{return json({error:"market_observation_store_unavailable",executionEligible:false},503);}
+  }
   if(url.pathname==="/market/twelve-data/quote"||url.pathname==="/market/twelve-data/candles"){
    if(!env.TWELVE_DATA_API_KEY||env.TWELVE_DATA_API_KEY.length<8)return json({error:"twelve_data_not_configured",executionEligible:false},503);
    const symbol=(url.searchParams.get("symbol")??"").toUpperCase();
