@@ -110,20 +110,21 @@ export function assessForecastAccuracy(e: ForecastAccuracyEvidence, p: ForecastA
         ![s.probabilities.up, s.probabilities.down, s.probabilities.flat].every(x => finite(x) && x >= 0 && x <= 1) ||
         Math.abs(s.probabilities.up + s.probabilities.down + s.probabilities.flat - 1) > 1e-8 ||
         !finite(s.actualNetBps)) return empty(e, "REJECTED", "A sample has mismatched identity, duplicate ID, look-ahead, incomplete outcome, invalid probabilities or missing net-cost outcome");
-    ids.add(s.id); previousForecastAt = s.forecastAt; classTotals[s.actual]++;
+    const actual = s.actual as ForecastOutcome;
+    ids.add(s.id); previousForecastAt = s.forecastAt; classTotals[actual]++;
     const regime = regimes.get(s.regimeId) ?? { total: 0, predicted: 0, correct: 0, net: 0 };
     regime.total++;
     const probs = [s.probabilities.up, s.probabilities.down, s.probabilities.flat];
     const max = Math.max(...probs);
     const argmax: ForecastOutcome = probs[0] === max ? "UP" : probs[1] === max ? "DOWN" : "FLAT";
     if (s.decision !== "ABSTAIN" && s.decision !== argmax) return empty(e, "REJECTED", "Declared forecast decision does not match its highest class probability");
-    const truth = [s.actual === "UP" ? 1 : 0, s.actual === "DOWN" ? 1 : 0, s.actual === "FLAT" ? 1 : 0];
+    const truth = [actual === "UP" ? 1 : 0, actual === "DOWN" ? 1 : 0, actual === "FLAT" ? 1 : 0];
     brier += probs.reduce((sum, x, i) => sum + (x - truth[i]!) ** 2, 0);
-    logLoss += -Math.log(Math.max(1e-15, probs[outcomes.indexOf(s.actual)]!));
+    logLoss += -Math.log(Math.max(1e-15, probs[outcomes.indexOf(actual)]!));
     if (s.decision !== "ABSTAIN") {
       predicted++; regime.predicted++; regime.net += s.actualNetBps; net += s.actualNetBps;
       if (s.actualNetBps > 0) positiveNet++;
-      if (s.decision === s.actual) { correct++; regime.correct++; classCorrect[s.actual]++; }
+      if (s.decision === actual) { correct++; regime.correct++; classCorrect[actual]++; }
     }
     regimes.set(s.regimeId, regime);
   }
