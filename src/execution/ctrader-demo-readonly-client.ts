@@ -204,7 +204,7 @@ export class CTraderDemoReadOnlyClient {
   }
  }
  #dispatchSpot(payload:Record<string,unknown>):void{
-  if(!this.#accountAuthenticated||!this.#spotHandler||accountId(payload.ctidTraderAccountId)!==this.#accountId)return;
+  if(!this.#accountId||!this.#accountAuthenticated||!this.#spotHandler||accountId(payload.ctidTraderAccountId)!==this.#accountId)return;
   if(!Number.isSafeInteger(payload.symbolId)||Number(payload.symbolId)<=0||!this.#subscribedSymbolIds.has(Number(payload.symbolId)))return;
   const bid=payload.bid===undefined?undefined:Number(payload.bid)/100000;
   const ask=payload.ask===undefined?undefined:Number(payload.ask)/100000;
