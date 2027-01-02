@@ -94,3 +94,18 @@ test("final decision pipeline reads each provider quote and candle snapshot exac
  await evaluateAcrossProviders(sources,request,{});
  assert.deepEqual(counts,{quoteA:1,candlesA:1,quoteB:1,candlesB:1});
 });
+
+test("provider cannot spoof its registered independence group in a quote",async()=>{
+ const registered=provider("spoofed-feed","registered-vendor",1.1);
+ const spoofed:MarketDataProvider={...registered,async quote(accountId,instrument,receivedAt){
+  const quote=await registered.quote(accountId,instrument,receivedAt);
+  return {...quote,providerGroup:"forged-vendor"};
+ }};
+ const result=await scanAcrossProviders([
+  {provider:spoofed,accountId:"spoof-account-A"},
+  {provider:provider("honest-feed","honest-vendor",1.10002),accountId:"spoof-account-B"}
+ ],request);
+ assert.equal(result.status,"NO_TRADE");
+ assert.equal(result.providerConsensusSafe,false);
+ assert.ok(result.rejectedProviders.some(x=>x.providerId==="spoofed-feed"&&x.reason.includes("registered provider")));
+});
