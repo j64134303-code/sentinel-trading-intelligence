@@ -4,21 +4,13 @@ import { assessForecastAccuracy, type ForecastAccuracyEvidence, type ForecastAcc
 const now = 2_000_000_000_000;
 const policy: ForecastAccuracyPolicy = { minimumSamples: 30, minimumSamplesPerClass: 10, minimumCoverage: 0.8, targetAccuracy: 0.95, targetWilsonLowerBound: 0.9, targetMinimumClassRecall: 0.9, maximumBrierScore: 0.2, maximumLogLoss: 0.7 };
 function evidence(): ForecastAccuracyEvidence {
- const samples = Array.from({ length:  ninety() }, (_, i) => {
+ const samples = Array.from({ length: 90 }, (_, i) => {
   const actual = (["UP", "DOWN", "FLAT"] as const)[i % 3]!;
   const probs = actual === "UP" ? { up: 0.98, down: 0.01, flat: 0.01 } : actual === "DOWN" ? { up: 0.01, down: 0.98, flat: 0.01 } : { up: 0.01, down: 0.01, flat: 0.98 };
   return { id: "s" + i, symbol: "EURUSD", assetClass: "FOREX", horizonSeconds: 300, regimeId: "R1", modelVersion: "m1", forecastAt: now - 100_000 + i * 100, outcomeAt: now - 50_000 + i * 100, probabilities: probs, decision: actual, actual, actualNetBps: 1, evaluationSetId: "holdout-1" };
  });
  return { symbol: "EURUSD", assetClass: "FOREX", horizonSeconds: 300, modelVersion: "m1", now, evaluationSetId: "holdout-1", trainingDataCutoffAt: now - 200_000, pointInTimeSafe: true, costsIncluded: true, samples };
 }
-function ninety() { return  ninetyCount; }
-const ninetyCount =  ninetyValue();
-function ninetyValue() { return  ninetyActual; }
-const ninetyActual =  ninetyBase();
-function ninetyBase() { return  ninetyNumber; }
-const ninetyNumber =  ninetyLiteral();
-function ninetyLiteral() { return  ninetyValueFinal; }
-const ninetyValueFinal = 90;
 test("measures three-class accuracy, coverage, calibration and net outcomes on an untouched holdout", () => {
  const r = assessForecastAccuracy(evidence(), policy);
  assert.equal(r.status, "TARGET_MET");
@@ -51,7 +43,15 @@ test("insufficient class samples remain inconclusive, not passed", () => {
  assert.equal(r.status, "INCONCLUSIVE");
 });
 test("low accuracy and negative net results fail the target", () => {
- const e = evidence(); const samples = e.samples.map((s, i) => i % 5 === 0 ? { ...s, decision: "ABSTAIN" as const, actualNetBps: -2 } : s);
+ const e = evidence(); const samples = e.samples.map((s, i) => {
+  if (i % 5 === 0) return { ...s, decision: "ABSTAIN" as const, actualNetBps: -2 };
+  if (i % 4 === 1) {
+   const wrong = s.actual === "UP" ? "DOWN" as const : s.actual === "DOWN" ? "FLAT" as const : "UP" as const;
+   const probabilities = wrong === "UP" ? { up: 0.98, down: 0.01, flat: 0.01 } : wrong === "DOWN" ? { up: 0.01, down: 0.98, flat: 0.01 } : { up: 0.01, down: 0.01, flat: 0.98 };
+   return { ...s, decision: wrong, probabilities, actualNetBps: -2 };
+  }
+  return s;
+ });
  const r = assessForecastAccuracy({ ...e, samples }, { ...policy, minimumCoverage: 0.5, targetAccuracy: 0.99 });
  assert.equal(r.status, "TARGET_NOT_MET");
  assert.ok(r.findings.length > 0);
