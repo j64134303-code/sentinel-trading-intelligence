@@ -4,11 +4,12 @@ import { scanOpportunity } from "../market/opportunity-scanner.ts";
 import { EcbDataApiError, EcbStatisticalDataProvider } from "../market/ecb-statistical-data-provider.ts";
 import { CTraderDemoReadOnlyClient, CTraderOpenApiError } from "../execution/ctrader-demo-readonly-client.ts";
 import { validateCTraderDemoAccountId } from "../execution/ctrader-openapi-json.ts";
+import { TwelveDataApiError, TwelveDataResearchProvider } from "../market/twelve-data-research-provider.ts";
 export { CTraderTokenVault } from "../execution/ctrader-token-vault.ts";
 
 interface CTraderVaultStub { fetch(request:Request):Promise<Response>; }
 interface CTraderVaultNamespace { idFromName(name:string):unknown; get(id:unknown):CTraderVaultStub; }
-interface Env { SENTINEL_API_ACCESS_TOKEN: string; OANDA_API_TOKEN?: string; OANDA_ACCOUNT_ID?: string; OANDA_ENVIRONMENT?: "LIVE_READ_ONLY"; CTRADER_CLIENT_ID?:string; CTRADER_CLIENT_SECRET?:string; CTRADER_REDIRECT_URI?:string; CTRADER_TOKEN_VAULT?:CTraderVaultNamespace; }
+interface Env { SENTINEL_API_ACCESS_TOKEN: string; TWELVE_DATA_API_KEY?: string; OANDA_API_TOKEN?: string; OANDA_ACCOUNT_ID?: string; OANDA_ENVIRONMENT?: "LIVE_READ_ONLY"; CTRADER_CLIENT_ID?:string; CTRADER_CLIENT_SECRET?:string; CTRADER_REDIRECT_URI?:string; CTRADER_TOKEN_VAULT?:CTraderVaultNamespace; }
 type JsonRecord = Record<string, unknown>;
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const record=(v:unknown):v is JsonRecord=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -38,7 +39,7 @@ export default {
    const configured=!!env?.SENTINEL_API_ACCESS_TOKEN&&env.SENTINEL_API_ACCESS_TOKEN.length>=32;
    const oandaConfigured=!!env?.OANDA_API_TOKEN&&env.OANDA_API_TOKEN.length>=16&&!!env?.OANDA_ACCOUNT_ID&&/^[A-Za-z0-9_-]{3,128}$/.test(env.OANDA_ACCOUNT_ID)&&env?.OANDA_ENVIRONMENT==="LIVE_READ_ONLY";
    const ctraderConfigured=!!env?.CTRADER_CLIENT_ID&&!!env?.CTRADER_CLIENT_SECRET&&!!env?.CTRADER_REDIRECT_URI&&!!env?.CTRADER_TOKEN_VAULT;
-   return json({status:configured?"ok":"degraded",service:"sentinel-market-cloud",providers:{biquote:"PUBLIC_INDICATIVE_RESEARCH",oanda:oandaConfigured?"CONFIGURED_LIVE_READ_ONLY":"NOT_CONFIGURED",ctrader:ctraderConfigured?"CONFIGURED_DEMO_READ_ONLY":"NOT_CONFIGURED"},authenticationRequired:true,tradingEnabled:false},configured?200:503);
+   return json({status:configured?"ok":"degraded",service:"sentinel-market-cloud",providers:{biquote:"PUBLIC_INDICATIVE_RESEARCH",twelveData:env?.TWELVE_DATA_API_KEY?"CONFIGURED_RESEARCH_MIDPOINT":"NOT_CONFIGURED",oanda:oandaConfigured?"CONFIGURED_LIVE_READ_ONLY":"NOT_CONFIGURED",ctrader:ctraderConfigured?"CONFIGURED_DEMO_READ_ONLY":"NOT_CONFIGURED"},authenticationRequired:true,tradingEnabled:false},configured?200:503);
   }
   if(!env?.SENTINEL_API_ACCESS_TOKEN||env.SENTINEL_API_ACCESS_TOKEN.length<32)return json({error:"service_not_configured"},503);
   // OAuth callback is intentionally unauthenticated at the HTTP layer; the
@@ -63,6 +64,35 @@ export default {
   const authorization=request.headers.get("authorization")??"";
   const supplied=authorization.startsWith("Bearer ")?authorization.slice(7):"";
   if(!supplied||!constantTimeEqual(supplied,env.SENTINEL_API_ACCESS_TOKEN))return json({error:"unauthorized"},401);
+  if(url.pathname==="/market/twelve-data/quote"||url.pathname==="/market/twelve-data/candles"){
+   if(!env.TWELVE_DATA_API_KEY||env.TWELVE_DATA_API_KEY.length<8)return json({error:"twelve_data_not_configured",executionEligible:false},503);
+   const symbol=(url.searchParams.get("symbol")??"").toUpperCase();
+   if(!/^[A-Z]{3}\/[A-Z]{3}$/.test(symbol))return json({error:"invalid_forex_symbol",executionEligible:false},400);
+   const provider=new TwelveDataResearchProvider({apiKey:env.TWELVE_DATA_API_KEY});
+   try{
+    if(url.pathname==="/market/twelve-data/quote"){
+     const quote=await provider.midpoint(symbol,Date.now());
+     const age=Date.now()-quote.eventAt;
+     if(age< -500||age>120_000)return json({error:"twelve_data_midpoint_stale_or_future",quoteAgeMs:age,executionEligible:false},502);
+     return json({status:"RESEARCH_ONLY",providerId:quote.providerId,independenceGroup:quote.independenceGroup,symbol:quote.instrument,midpoint:quote.midpoint,eventAt:quote.eventAt,receivedAt:quote.receivedAt,quoteAgeMs:age,priceType:quote.priceType,executionEligible:false,warning:"Aggregated midpoint only: no bid/ask, broker executable price, or order authority."});
+    }
+    const granularity=(url.searchParams.get("granularity")??"M5") as OandaGranularity;
+    const supported=["M1","M5","M15","M30","H1","H2","H4","H8","D","W"];
+    const countText=url.searchParams.get("count")??"120";
+    if(!supported.includes(granularity)||!/^\d{1,4}$/.test(countText))return json({error:"invalid_twelve_data_candle_request",executionEligible:false},400);
+    const count=Number(countText);if(count<30||count>5000)return json({error:"invalid_twelve_data_candle_count",executionEligible:false},400);
+    const candles=await provider.candles(symbol,granularity,count,Date.now());
+    const complete=candles.filter(c=>c.complete);
+    if(complete.length<30)return json({status:"NO_TRADE",reason:"Insufficient completed Twelve Data candles",completeCandles:complete.length,executionEligible:false},502);
+    return json({status:"RESEARCH_ONLY",providerId:provider.providerId,independenceGroup:provider.independenceGroup,symbol,granularity,candles,completedCandles:complete.length,executionEligible:false,volumeNote:"Forex has no centralized traded volume; zero means unknown, not zero market activity.",warning:"Research OHLC only; not broker executable pricing."});
+   }catch(error){
+    if(error instanceof TwelveDataApiError){
+     const status=error.category==="AUTH"?401:error.category==="RATE_LIMITED"?429:error.category==="INVALID_RESPONSE"?502:error.category==="NOT_SUPPORTED"?400:503;
+     return json({error:error.category,message:error.message,executionEligible:false},status);
+    }
+    return json({error:"twelve_data_unavailable",executionEligible:false},503);
+   }
+  }
   if(url.pathname==="/market/ctrader/oauth/start"){
    if(!env.CTRADER_CLIENT_ID||!env.CTRADER_CLIENT_SECRET||!env.CTRADER_REDIRECT_URI||!env.CTRADER_TOKEN_VAULT)
     return json({error:"ctrader_oauth_not_configured"},503);
