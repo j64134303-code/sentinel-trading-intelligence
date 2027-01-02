@@ -4,7 +4,7 @@ import {AuthenticatedMarketFeedIntake,type AuthenticatedMarketMessage,type FeedP
 const now=1_800_000_000_000;
 const registration:FeedProviderRegistration={providerId:"feed-a",independenceGroup:"vendor-a",authMode:"SIGNED_MESSAGE",enabled:true,allowedSymbols:["EURUSD"],maxMessagesPerMinute:10,maxReceiveLatencyMs:500,requireSequence:true};
 const message=(overrides:Partial<AuthenticatedMarketMessage>={}):AuthenticatedMarketMessage=>({providerId:"feed-a",symbol:"EURUSD",bid:1.0999,ask:1.1001,eventAt:now-100,sequence:1,authenticationProof:"valid",...overrides});
-const policy={quotePolicy:{maxAgeMs:5000,maxFutureSkewMs:500,maxCrossSourceSkewMs:1500,maxDeviationBps:8,minimumIndependentGroups:2},maxClockSkewMs:500,maxReceiveLatencyMs:1000,maxMessagesPerMinute:10,maxConsecutiveAuthFailures:2};
+const policy={quotePolicy:{maxAgeMs:5000,maxFutureSkewMs:500,maxCrossSourceSkewMs:1500,maxDeviationBps:8,minimumIndependentGroups:2},maxReceiveLatencyMs:1000,maxMessagesPerMinute:10,maxConsecutiveAuthFailures:2};
 const resetAuthorizer={verify:async (x:{providerId:string;operatorId:string;approvalReference:string;proof:string;issuedAt:number})=>x.operatorId==="operator-1"&&x.proof==="signed-reset"};
 const clock={now:()=>now};
 const make=(verify:(proof:string)=>boolean=proof=>proof==="valid",withReset=false)=>new AuthenticatedMarketFeedIntake({verify:async x=>verify(x.proof)},policy,[registration],withReset?resetAuthorizer:undefined,clock);
@@ -41,4 +41,15 @@ test("truthy non-boolean feed authentication cannot accept a quote",async()=>{
  const f=new AuthenticatedMarketFeedIntake({verify:async()=> "yes" as unknown as boolean},policy,[registration],undefined,clock);
  assert.equal((await f.ingest(message())).status,"BLOCKED");
 });
-test("invalid or duplicate provider registrations are rejected",()=>{assert.throws(()=>new AuthenticatedMarketFeedIntake({verify:async()=>true},{quotePolicy:{maxAgeMs:1,maxFutureSkewMs:0,maxCrossSourceSkewMs:0,maxDeviationBps:1,minimumIndependentGroups:2},maxClockSkewMs:0,maxReceiveLatencyMs:1,maxMessagesPerMinute:1,maxConsecutiveAuthFailures:1},[registration,registration]),/duplicate/);});
+test("invalid or duplicate provider registrations are rejected",()=>{assert.throws(()=>new AuthenticatedMarketFeedIntake({verify:async()=>true},{quotePolicy:{maxAgeMs:1,maxFutureSkewMs:0,maxCrossSourceSkewMs:0,maxDeviationBps:1,minimumIndependentGroups:2},maxReceiveLatencyMs:1,maxMessagesPerMinute:1,maxConsecutiveAuthFailures:1},[registration,registration]),/duplicate/);});
+
+test("trusted server clock rollback blocks intake instead of resetting rate-limit state",async()=>{
+ let serverNow=now;
+ const rollbackClock={now:()=>serverNow};
+ const f=new AuthenticatedMarketFeedIntake({verify:async()=>true},policy,[registration],undefined,rollbackClock);
+ assert.equal((await f.ingest(message())).status,"ACCEPTED");
+ serverNow=now-1;
+ const result=await f.ingest(message({sequence:2}));
+ assert.equal(result.status,"BLOCKED");
+ if(result.status==="BLOCKED")assert.match(result.reason,/clock moved backwards/);
+});
