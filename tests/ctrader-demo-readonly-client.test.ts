@@ -48,6 +48,9 @@ test("exchanges OAuth authorization codes using server-side credentials and vali
  const tokens=await exchangeCTraderOAuthToken({clientId:"app-id",clientSecret:"app-secret",grantType:"authorization_code",code:"one-time-code",redirectUri:"https://sentinel.example/callback",fetchImpl:async(input)=>{seen=new URL(String(input));return new Response(JSON.stringify({accessToken:"access",refreshToken:"refresh",expiresIn:2628000}),{status:200});}});
  assert.equal(tokens.accessToken,"access");assert.equal(seen?.searchParams.get("grant_type"),"authorization_code");assert.equal(seen?.searchParams.get("redirect_uri"),"https://sentinel.example/callback");
 });
+test("uses POST for cTrader refresh-token exchange",async()=>{
+ let method="";await exchangeCTraderOAuthToken({clientId:"app-id",clientSecret:"app-secret",grantType:"refresh_token",refreshToken:"refresh-token",fetchImpl:async(_input,init)=>{method=String(init?.method);return new Response(JSON.stringify({accessToken:"new-access",refreshToken:"new-refresh",expiresIn:2628000}),{status:200});}});assert.equal(method,"POST");
+});
 test("rejects OAuth responses missing refresh credentials",async()=>{
  await assert.rejects(()=>exchangeCTraderOAuthToken({clientId:"app-id",clientSecret:"app-secret",grantType:"refresh_token",refreshToken:"refresh",fetchImpl:async()=>new Response(JSON.stringify({accessToken:"access",expiresIn:10}),{status:200})}),CTraderOpenApiError);
 });
