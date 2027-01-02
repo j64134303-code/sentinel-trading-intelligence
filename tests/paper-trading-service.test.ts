@@ -16,7 +16,7 @@ const messages=():AuthenticatedMarketMessage[]=>[
 ];
 const order:PaperIOCOrder={orderId:"paper-order-1",strategyId:"strategy-1",symbol:"EURUSD",side:"BUY",quantity:3,limitPrice:101,submittedAt:9600,arrivalAt:9700};
 const book=(overrides:Partial<PaperBookSnapshot>={}):PaperBookSnapshot=>({
- snapshotId:"depth-1",providerId:"feed-a",providerGroup:"vendor-a",symbol:"EURUSD",eventAt:9000,sequence:7,authenticationProof:"signed",
+ snapshotId:"depth-1",providerId:"feed-a",providerGroup:"vendor-a",symbol:"EURUSD",eventAt:9000,receivedAt:9500,sequence:7,authenticationProof:"signed",
  bids:[{price:99.9,quantity:10}],asks:[{price:100.1,quantity:5}],...overrides
 });
 const policy:PaperTradingPolicy={quotePolicy:{maxAgeMs:5000,maxFutureSkewMs:500,maxCrossSourceSkewMs:1500,maxDeviationBps:8,minimumIndependentGroups:2},
