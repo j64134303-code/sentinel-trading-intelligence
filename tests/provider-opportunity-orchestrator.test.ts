@@ -38,3 +38,19 @@ test("divergent independent prices fail consensus and prevent scanning",async()=
  const result=await scanAcrossProviders([{provider:provider("one","one",1.1),accountId:"A"},{provider:provider("two","two",1.11),accountId:"B"}],request);
  assert.equal(result.providerConsensusSafe,false);assert.equal(result.opportunities.length,0);
 });
+
+
+import {evaluateAcrossProviders} from "../src/market/provider-opportunity-orchestrator.ts";
+
+test("final provider decision route never treats a scanner candidate as authorization when context is absent",async()=>{
+ const sources=[
+  {provider:provider("gate-a","gate-venue-a",1.1),accountId:"gate-account-A"},
+  {provider:provider("gate-b","gate-venue-b",1.10002),accountId:"gate-account-B"}
+ ];
+ const result=await evaluateAcrossProviders(sources,request,{});
+ assert.equal(result.status,"NO_TRADE");
+ assert.equal(result.decisions.length,0);
+ assert.equal(result.providerConsensusSafe,true);
+ assert.equal(result.rejectedProviders.length,0);
+ assert.ok(result.reasons.length>0 || result.status==="NO_TRADE");
+});
