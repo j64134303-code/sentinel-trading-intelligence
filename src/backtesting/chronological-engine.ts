@@ -61,9 +61,11 @@ function costs(notional: number, config: BacktestConfig): number {
 }
 
 /**
- * Signals are evaluated only after a bar closes. Entry occurs at the next
- * bar open, preventing same-bar close lookahead. If stop and target both
- * trade inside one candle, the stop is conservatively assumed first.
+ * Signals are evaluated using only bars closed before the entry bar. Entry is
+ * at the next bar open and that same bar is immediately checked for stop,
+ * target, gap and time-limit exits. If stop and target both trade inside one
+ * candle, the stop is conservatively assumed first. This remains a simplified
+ * OHLC simulation; it cannot reconstruct intrabar tick order or liquidity.
  */
 export function runChronologicalBacktest(
   bars: readonly Candle[],
@@ -100,44 +102,58 @@ export function runChronologicalBacktest(
     position = null;
   };
 
-  for (let i = 1; i < bars.length; i++) {
-    const bar = bars[i];
-    if (position) {
-      position.barsHeld++;
-      const long = position.signal.side === "LONG";
-      const stopGap = long ? bar.open <= position.signal.stopPrice : bar.open >= position.signal.stopPrice;
-      const targetGap = long ? bar.open >= position.signal.targetPrice : bar.open <= position.signal.targetPrice;
-      const stopTouched = long ? bar.low <= position.signal.stopPrice : bar.high >= position.signal.stopPrice;
-      const targetTouched = long ? bar.high >= position.signal.targetPrice : bar.low <= position.signal.targetPrice;
-      if (stopGap) closePosition(bar, bar.open, "STOP");
-      else if (targetGap) closePosition(bar, position.signal.targetPrice, "TARGET");
-      else if (stopTouched) closePosition(bar, position.signal.stopPrice, "STOP");
-      else if (targetTouched) closePosition(bar, position.signal.targetPrice, "TARGET");
-      else if (config.maxBarsInTrade !== undefined && position.barsHeld >= config.maxBarsInTrade) closePosition(bar, bar.close, "TIME_LIMIT");
+  const evaluatePositionOnBar = (bar: Candle, incrementHoldingBars: boolean) => {
+    if (!position) return;
+    if (incrementHoldingBars) position.barsHeld++;
+    const long = position.signal.side === "LONG";
+    const stopGap = long ? bar.open <= position.signal.stopPrice : bar.open >= position.signal.stopPrice;
+    const targetGap = long ? bar.open >= position.signal.targetPrice : bar.open <= position.signal.targetPrice;
+    const stopTouched = long ? bar.low <= position.signal.stopPrice : bar.high >= position.signal.stopPrice;
+    const targetTouched = long ? bar.high >= position.signal.targetPrice : bar.low <= position.signal.targetPrice;
+    if (stopGap) closePosition(bar, bar.open, "STOP");
+    else if (targetGap) closePosition(bar, bar.open, "TARGET");
+    else if (stopTouched) closePosition(bar, position.signal.stopPrice, "STOP");
+    else if (targetTouched) closePosition(bar, position.signal.targetPrice, "TARGET");
+    else if (config.maxBarsInTrade !== undefined && position.barsHeld >= config.maxBarsInTrade) {
+      closePosition(bar, bar.close, "TIME_LIMIT");
     }
+  };
 
-    if (!position && i < bars.length - 1) {
-      const visible = bars.slice(0, i + 1);
+  for (let i = 1; i < bars.length; i++) {
+    const bar = bars[i]!;
+    const positionWasOpenAtBarStart = position !== null;
+
+    if (position) evaluatePositionOnBar(bar, true);
+
+    // A position that existed at this bar's open cannot be replaced after an
+    // intrabar exit: doing so would incorrectly grant a second entry at the
+    // already-passed open.
+    if (!positionWasOpenAtBarStart && !position) {
+      const visible = bars.slice(0, i);
       const signal = strategy(visible);
       if (signal) {
+        const signalClose = bars[i - 1]!.close;
         const validSignal = Number.isFinite(signal.stopPrice) && Number.isFinite(signal.targetPrice) &&
-          (signal.side === "LONG" ? signal.stopPrice < bar.close && signal.targetPrice > bar.close :
-            signal.stopPrice > bar.close && signal.targetPrice < bar.close);
+          (signal.side === "LONG" ? signal.stopPrice < signalClose && signal.targetPrice > signalClose :
+            signal.stopPrice > signalClose && signal.targetPrice < signalClose);
         if (validSignal) {
-          const next = bars[i + 1];
-          const entryPrice = next.open;
+          const entryPrice = bar.open;
           const validAtEntry = signal.side === "LONG"
             ? signal.stopPrice < entryPrice && signal.targetPrice > entryPrice
             : signal.stopPrice > entryPrice && signal.targetPrice < entryPrice;
-          if (validAtEntry) position = { signal, signalTime: bar.time, entryTime: next.time, entryPrice, barsHeld: 0 };
+          if (validAtEntry) {
+            position = { signal, signalTime: bars[i - 1]!.time, entryTime: bar.time, entryPrice, barsHeld: 1 };
+            evaluatePositionOnBar(bar, false);
+          }
         }
       }
     }
+
     peak = Math.max(peak, capital);
     if (peak > 0) maxDrawdownPct = Math.max(maxDrawdownPct, (peak - capital) / peak * 100);
   }
 
-  if (position) closePosition(bars[bars.length - 1], bars[bars.length - 1].close, "END_OF_DATA");
+  if (position) closePosition(bars[bars.length - 1]!, bars[bars.length - 1]!.close, "END_OF_DATA");
   peak = Math.max(peak, capital);
   if (peak > 0) maxDrawdownPct = Math.max(maxDrawdownPct, (peak - capital) / peak * 100);
   const wins = trades.filter(trade => trade.netPnl > 0).length;
