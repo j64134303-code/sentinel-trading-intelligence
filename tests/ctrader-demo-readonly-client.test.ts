@@ -92,3 +92,20 @@ test("clears authenticated and subscription state when the socket closes",async(
  await assert.rejects(()=>c.listSymbols(),CTraderOpenApiError);
  await assert.rejects(()=>c.subscribeToSpots([1],()=>{}),CTraderOpenApiError);
 });
+
+test("reads one fresh broker quote inside a bounded demo session",async()=>{
+ const c=new CTraderDemoReadOnlyClient({...options,socketFactory:()=>new FakeSocket()});
+ await c.connectAndReconcile();
+ const quote=await c.readFreshSpotQuote(1,5000);
+ assert.equal(quote.symbolId,1);
+ assert.equal(quote.bid,1.1);
+ assert.equal(quote.ask,1.1001);
+ assert.equal(quote.accountId,options.accountId);
+ c.close();
+});
+test("rejects a disabled symbol before subscribing to its prices",async()=>{
+ const c=new CTraderDemoReadOnlyClient({...options,socketFactory:()=>new FakeSocket()});
+ await c.connectAndReconcile();
+ await assert.rejects(()=>c.readFreshSpotQuote(2,5000),(e:unknown)=>e instanceof CTraderOpenApiError&&e.category==="CONFIGURATION");
+ c.close();
+});
