@@ -29,40 +29,40 @@ function setup(journal:PaperJournal={record:async()=> "RECORDED"}) {
 }
 
 test("authenticates independent quotes and signed depth before paper execution",async()=>{
- const result=await setup().evaluate(order,messages(),book(),now);
+ const result=await setup().evaluate(order,messages(),book());
  assert.equal(result.status,"EXECUTED");
  assert.equal(result.journal,"RECORDED");
  if(result.execution){assert.equal(result.execution.filledQuantity,3);assert.equal(result.execution.canSubmitLiveOrder,false);}
 });
 test("rejects unsigned depth and never journals a trade",async()=>{
  let writes=0;const service=setup({record:async()=>{writes++;return "RECORDED";}});
- const result=await service.evaluate(order,messages(),book({authenticationProof:"forged"}),now);
+ const result=await service.evaluate(order,messages(),book({authenticationProof:"forged"}));
  assert.equal(result.status,"REJECTED");assert.equal(result.journal,"NOT_WRITTEN");assert.equal(writes,0);
 });
 test("rejects depth from provider outside authenticated independent quote set",async()=>{
- const result=await setup().evaluate(order,messages(),book({providerId:"feed-c",providerGroup:"vendor-c"}),now);
+ const result=await setup().evaluate(order,messages(),book({providerId:"feed-c",providerGroup:"vendor-c"}));
  assert.equal(result.status,"REJECTED");
 });
 test("rejects depth book that does not reconcile with authenticated quote",async()=>{
- const result=await setup().evaluate(order,messages(),book({asks:[{price:100.5,quantity:5}]}),now);
+ const result=await setup().evaluate(order,messages(),book({asks:[{price:100.5,quantity:5}]}));
  assert.equal(result.status,"REJECTED");
 });
 test("rejects independent quotes that disagree beyond policy",async()=>{
  const q=messages();q[1]={...q[1],bid:101,ask:101.2};
- const result=await setup().evaluate(order,q,book(),now);
+ const result=await setup().evaluate(order,q,book());
  assert.equal(result.status,"REJECTED");
 });
 test("rejects depth snapshot received after order submission",async()=>{
- const result=await setup().evaluate(order,messages(),book({receivedAt:9650}),now);
+ const result=await setup().evaluate(order,messages(),book({receivedAt:9650}));
  assert.equal(result.status,"REJECTED");
 });
 test("journal failure never reports a durable paper execution",async()=>{
  const service=setup({record:async()=>{throw new Error("db unavailable");}});
- const result=await service.evaluate(order,messages(),book(),now);
+ const result=await service.evaluate(order,messages(),book());
  assert.equal(result.status,"REJECTED");assert.equal(result.journal,"NOT_WRITTEN");
 });
 test("duplicate order identity is reported by journal contract",async()=>{
  const service=setup({record:async()=> "DUPLICATE"});
- const result=await service.evaluate(order,messages(),book(),now);
+ const result=await service.evaluate(order,messages(),book());
  assert.equal(result.status,"DUPLICATE");assert.equal(result.journal,"DUPLICATE");
 });
