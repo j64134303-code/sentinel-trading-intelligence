@@ -33,7 +33,9 @@ export class SentinelPaperTradingService {
       policy.maxBookQuoteDeviationBps > 100) throw new Error("Invalid paper trading policy");
   this.intake=intake; this.authenticator=authenticator; this.journal=journal; this.policy=policy;
  }
- async evaluate(order: PaperIOCOrder, messages: AuthenticatedMarketMessage[], book: PaperBookSnapshot, now: number): Promise<PaperTradingDecision> {
+ currentServerTime():number{return this.intake.currentServerTime();}
+ async evaluate(order: PaperIOCOrder, messages: AuthenticatedMarketMessage[], book: PaperBookSnapshot): Promise<PaperTradingDecision> {
+  const now=this.intake.currentServerTime();
   const reject=(...reasons:string[]):PaperTradingDecision=>({status:"REJECTED",reasons,execution:null,journal:"NOT_WRITTEN"});
   if (!order || !Array.isArray(messages) || messages.length < this.policy.quotePolicy.minimumIndependentGroups || !book)
    return reject("Order, authenticated independent quotes or depth snapshot are missing");
