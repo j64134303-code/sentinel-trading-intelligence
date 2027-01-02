@@ -153,3 +153,32 @@ test("live OANDA scan consumes broker quote and completed broker candles but nev
   assert.ok(["NO_TRADE","WATCH"].includes(String(opportunity.decision)));
  });
 });
+
+
+test("protected OANDA account-summary endpoint reads live account equity and margin without enabling trades",async()=>{
+ await withFetch(async(input,init)=>{
+  assert.match(String(input),/^https:\/\/api-fxtrade\.oanda\.com\/v3\/accounts\/001-001-1234567-001\/summary$/);
+  assert.equal(init?.method,"GET");
+  assert.equal(new Headers(init?.headers).get("authorization"),"Bearer "+liveOandaEnv.OANDA_API_TOKEN);
+  return new Response(JSON.stringify({account:{id:"001-001-1234567-001",currency:"USD",balance:"10000.00",NAV:"10125.50",marginAvailable:"9500.00",marginUsed:"625.50",openTradeCount:1,openPositionCount:1,pendingOrderCount:0}}),{status:200});
+ },async()=>{
+  const response=await worker.fetch(new Request("https://sentinel.test/market/oanda/account-summary",{headers:auth}),liveOandaEnv);
+  const body=await response.json() as Record<string,unknown>;
+  assert.equal(response.status,200);
+  assert.equal(body.status,"LIVE_ACCOUNT_READ_ONLY");
+  assert.equal(body.executionEligible,false);
+  assert.equal(body.accountId,"001-001-1234567-001");
+  assert.equal(body.equity,"10125.50");
+  assert.equal(body.marginAvailable,"9500.00");
+  assert.equal(body.pendingOrderCount,0);
+  assert.equal(body.useForSizing,false);
+ });
+});
+
+test("OANDA account-summary endpoint rejects missing credentials and invalid account identity",async()=>{
+ const missing=await worker.fetch(new Request("https://sentinel.test/market/oanda/account-summary",{headers:auth}),env);
+ assert.equal(missing.status,503);
+ const badEnv={...liveOandaEnv,OANDA_ACCOUNT_ID:"../other"};
+ const invalid=await worker.fetch(new Request("https://sentinel.test/market/oanda/account-summary",{headers:auth}),badEnv);
+ assert.equal(invalid.status,503);
+});
