@@ -18,7 +18,6 @@ export interface AuthenticatedMarketMessage {
  bid:number;
  ask:number;
  eventAt:number;
- receivedAt:number;
  sequence?:number;
  authenticationProof:string;
 }
@@ -45,8 +44,10 @@ export const DEFAULT_FEED_INTAKE_POLICY:FeedIntakePolicy={
  maxMessagesPerMinute:600,maxConsecutiveAuthFailures:3
 };
 interface ProviderRuntime {minuteStart:number;minuteCount:number;lastSequenceBySymbol:Map<string,number>;authFailures:number;halted:boolean}
+export interface TrustedServerClock { now(): number; }
+const SYSTEM_SERVER_CLOCK: TrustedServerClock = { now: () => Date.now() };
 function canonicalPayload(m:AuthenticatedMarketMessage):string{
- return JSON.stringify({providerId:m.providerId,symbol:m.symbol.trim().toUpperCase(),bid:m.bid,ask:m.ask,eventAt:m.eventAt,receivedAt:m.receivedAt,sequence:m.sequence??null});
+ return JSON.stringify({providerId:m.providerId,symbol:m.symbol.trim().toUpperCase(),bid:m.bid,ask:m.ask,eventAt:m.eventAt,sequence:m.sequence??null});
 }
 function validRegistration(r:FeedProviderRegistration):boolean{
  return Boolean(r.providerId.trim()&&r.independenceGroup.trim()&&r.enabled&&r.allowedSymbols.length>0&&
@@ -61,22 +62,23 @@ export class AuthenticatedMarketFeedIntake {
  private readonly authenticator:FeedAuthenticator;
  private readonly policy:FeedIntakePolicy;
  private readonly resetAuthorizer?:FeedOperatorResetAuthorizer;
- constructor(authenticator:FeedAuthenticator,policy:FeedIntakePolicy=DEFAULT_FEED_INTAKE_POLICY,registrations:FeedProviderRegistration[]=[],resetAuthorizer?:FeedOperatorResetAuthorizer){
-  this.authenticator=authenticator;this.policy=policy;this.resetAuthorizer=resetAuthorizer;
+ private readonly clock:TrustedServerClock;
+ constructor(authenticator:FeedAuthenticator,policy:FeedIntakePolicy=DEFAULT_FEED_INTAKE_POLICY,registrations:FeedProviderRegistration[]=[],resetAuthorizer?:FeedOperatorResetAuthorizer,clock:TrustedServerClock=SYSTEM_SERVER_CLOCK){
+  this.authenticator=authenticator;this.policy=policy;this.resetAuthorizer=resetAuthorizer;this.clock=clock;
   if(!Number.isFinite(policy.maxClockSkewMs)||policy.maxClockSkewMs<0||!Number.isFinite(policy.maxReceiveLatencyMs)||policy.maxReceiveLatencyMs<=0||
    !Number.isInteger(policy.maxMessagesPerMinute)||policy.maxMessagesPerMinute<1||!Number.isInteger(policy.maxConsecutiveAuthFailures)||policy.maxConsecutiveAuthFailures<1)throw new Error("Invalid feed intake policy");
   for(const registration of registrations){if(!validRegistration(registration)||this.registrations.has(registration.providerId))throw new Error("Invalid or duplicate feed provider registration");this.registrations.set(registration.providerId,{...registration,allowedSymbols:registration.allowedSymbols.map(x=>x.trim().toUpperCase())});this.runtime.set(registration.providerId,{minuteStart:0,minuteCount:0,lastSequenceBySymbol:new Map(),authFailures:0,halted:false});}
  }
- async ingest(message:AuthenticatedMarketMessage,now:number):Promise<FeedIntakeResult>{
+ async ingest(message:AuthenticatedMarketMessage):Promise<FeedIntakeResult>{
+  const now=this.clock.now();
   const id=typeof message?.providerId==="string"?message.providerId:"";
   const registration=this.registrations.get(id),state=this.runtime.get(id);
   const blocked=(reason:string):FeedIntakeResult=>({status:"BLOCKED",providerId:id||"unknown",reason,providerHalted:state?.halted??false});
   if(!registration||!state||!registration.enabled)return blocked("Provider is not registered and enabled");
   if(state.halted)return blocked("Provider is halted pending operator review");
-  if(!Number.isFinite(now)||!Number.isFinite(message.receivedAt)||!Number.isFinite(message.eventAt))return blocked("Invalid intake or provider timestamp");
+  if(!Number.isFinite(now)||!Number.isFinite(message.eventAt))return blocked("Trusted server clock or provider event timestamp is invalid");
   if(!registration.allowedSymbols.includes(String(message.symbol).trim().toUpperCase()))return blocked("Symbol is not permitted for this provider");
-  if(Math.abs(now-message.receivedAt)>this.policy.maxClockSkewMs)return blocked("Receiver clock skew exceeds policy");
-  const receiveLatencyMs=message.receivedAt-message.eventAt;
+  const receiveLatencyMs=now-message.eventAt;
   if(receiveLatencyMs<0||receiveLatencyMs>Math.min(registration.maxReceiveLatencyMs,this.policy.maxReceiveLatencyMs))return blocked("Provider-to-receiver latency exceeds policy");
   if(now-state.minuteStart>=60_000||now<state.minuteStart){state.minuteStart=now;state.minuteCount=0;}
   state.minuteCount++;
@@ -92,7 +94,7 @@ export class AuthenticatedMarketFeedIntake {
   catch{return this.authFailure(state,id,"Provider authentication service failed");}
   if(verified!==true)return this.authFailure(state,id,"Provider authentication failed");
   state.authFailures=0;
-  const raw:RawQuote={providerId:id,providerGroup:registration.independenceGroup,symbol:message.symbol,bid:message.bid,ask:message.ask,eventAt:message.eventAt,receivedAt:message.receivedAt,sequence:message.sequence};
+  const raw:RawQuote={providerId:id,providerGroup:registration.independenceGroup,symbol:message.symbol,bid:message.bid,ask:message.ask,eventAt:message.eventAt,receivedAt:now,sequence:message.sequence};
   const normalized=normalizeQuote(raw,now,this.policy.quotePolicy);
   if(!normalized.quote)return {status:"QUARANTINED",providerId:id,reason:normalized.errors.join("; "),providerHalted:false};
   if(message.sequence!==undefined)state.lastSequenceBySymbol.set(message.symbol.trim().toUpperCase(),message.sequence);
@@ -108,7 +110,8 @@ export class AuthenticatedMarketFeedIntake {
   return {registered:this.registrations.has(providerId),halted:r?.halted??false,consecutiveAuthFailures:r?.authFailures??0,lastSequences:Object.fromEntries(r?.lastSequenceBySymbol??[])};
  }
  /** Reset is denied unless a separate server-trusted operator authorizer verifies the approval. */
- async resetProviderAfterOperatorReview(input:{providerId:string;operatorId:string;approvalReference:string;proof:string;issuedAt:number},now:number):Promise<void>{
+ async resetProviderAfterOperatorReview(input:{providerId:string;operatorId:string;approvalReference:string;proof:string;issuedAt:number}):Promise<void>{
+  const now=this.clock.now();
   const r=this.runtime.get(input?.providerId);
   if(!r||!r.halted)throw new Error("A registered, halted provider is required");
   if(!this.resetAuthorizer)throw new Error("Operator reset authorizer is not configured; provider remains halted");
