@@ -54,3 +54,21 @@ test("final provider decision route never treats a scanner candidate as authoriz
  assert.equal(result.rejectedProviders.length,0);
  assert.ok(result.reasons.length>0 || result.status==="NO_TRADE");
 });
+
+
+test("final decision pipeline reads each provider quote and candle snapshot exactly once",async()=>{
+ const counts={quoteA:0,candlesA:0,quoteB:0,candlesB:0};
+ const wrap=(id:string,group:string,bid:number,key:"A"|"B"):MarketDataProvider=>{
+  const base=provider(id,group,bid);
+  return {...base,
+   async quote(accountId,instrument,receivedAt){counts[`quote${key}`]++;return base.quote(accountId,instrument,receivedAt);},
+   async candles(instrument,granularity,count){counts[`candles${key}`]++;return base.candles(instrument,granularity,count);}
+  };
+ };
+ const sources=[
+  {provider:wrap("snapshot-a","snapshot-venue-a",1.1,"A"),accountId:"snapshot-account-A"},
+  {provider:wrap("snapshot-b","snapshot-venue-b",1.10002,"B"),accountId:"snapshot-account-B"}
+ ];
+ await evaluateAcrossProviders(sources,request,{});
+ assert.deepEqual(counts,{quoteA:1,candlesA:1,quoteB:1,candlesB:1});
+});
