@@ -34,8 +34,8 @@ This is a candidate, not an approved or connected broker. Do not request account
 
 1. Obtain written permission from IC Markets (KE) for an external, cloud-hosted Sentinel application using cTrader Open API with AI-generated decisions and demo order execution.
 2. Register and obtain Spotware approval for a cTrader Open API application. Register the exact HTTPS callback URI `/market/ctrader/oauth/callback` in the Spotware portal. Keep the OAuth client secret and all tokens server-side only.
-3. Use Sentinel's protected `GET /market/ctrader/oauth/start` route to create a ten-minute one-time state and return the cTrader consent URL. The URL requests `scope=accounts` only. cTrader redirects to `GET /market/ctrader/oauth/callback`; Sentinel validates and consumes state, exchanges the short-lived authorization code server-side, and stores access/refresh tokens in a per-account SQLite Durable Object. Refreshed token pairs are persisted before returning access tokens. No token is returned to the browser.
-4. Configure the exact registered callback URI and the selected demo account ID as deployment secrets. The callback is state-protected and the read connector rejects live accounts and any OAuth scope other than `SCOPE_VIEW`.
+3. Use Sentinel's protected `GET /market/ctrader/oauth/start` route to create a ten-minute one-time state and return the cTrader consent URL. The URL requests `scope=accounts` only. cTrader redirects to `GET /market/ctrader/oauth/callback`; Sentinel validates and consumes state, exchanges the short-lived authorization code server-side, and stores access/refresh tokens in a stable SQLite Durable Object. Refreshed token pairs are persisted before returning access tokens. No token is returned to the browser.
+4. Configure the exact registered callback URI as a deployment secret. After OAuth, call protected `GET /market/ctrader/demo/accounts` to discover OAuth-granted accounts. Sentinel filters the returned list to demo accounts only. An explicit authenticated `POST /market/ctrader/demo/account/select` persists the chosen demo account server-side; no account ID deployment secret is required. The callback is state-protected and the read connector rejects live accounts and any OAuth scope other than `SCOPE_VIEW`.
 5. Start with read-only account scope. Verify account identity, instruments, quote freshness, positions, pending orders, deals, fees and event sequencing.
 6. Implement the cTrader protocol adapter with strict demo environment/account binding, idempotent client order IDs, durable order/fill events, and broker reconciliation.
 7. Run read-only conformance tests first; only then consider a separately approved demo-only order path with explicit, expiring Sentinel authorization and hard risk limits.
@@ -53,7 +53,7 @@ cTrader Open API supports WebSocket and TCP connectivity. Cloudflare Workers doc
 
 - The OAuth start/callback and server-side token-vault code is implemented and CI-verified, but it is not deployed or connected to a real cTrader application.
 - No cTrader account, demo account, OAuth application, Spotware approval, credentials, or broker permission is configured in Sentinel.
-- The demo account ID is still a deployment prerequisite; automatic discovery and selection of OAuth-granted demo accounts is not yet implemented.
+- OAuth-granted account discovery and explicit demo-account selection are implemented and CI-verified, but not yet exercised against a real broker account. The quote route rechecks the selected account against the current OAuth-granted list before returning broker data.
 - No broker has been connected for execution.
 - The OANDA Practice adapter is provider-specific code only and is not the selected Kenya route.
 - The broker-neutral execution contract is not a connected execution gateway.
