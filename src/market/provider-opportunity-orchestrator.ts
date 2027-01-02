@@ -1,4 +1,6 @@
 import { assessQuoteConsensus, type QuotePolicy, DEFAULT_QUOTE_POLICY } from "./market-data.ts";
+import type { DecisionInput, Candle } from "../contracts/trading.ts";
+import { decideWithFullMarketContext, type FullMarketContextInput, type FullMarketContextAssessment } from "../decision/full-market-context.ts";
 import { scanOpportunity, type Opportunity, type ScanConfig } from "./opportunity-scanner.ts";
 import type { MarketDataProvider, OandaGranularity, ProviderCandle } from "./oanda-market-data-provider.ts";
 
@@ -96,5 +98,126 @@ export async function scanAcrossProviders(
     status:reasons.length||opportunities.some(x=>x.opportunity.decision==="NO_TRADE")?"NO_TRADE":"SCANNED",
     instrument:request.instrument,providerConsensusSafe:assessment.safe,consensusMid:assessment.consensusMid,
     providerCount:good.length,independentGroups:assessment.independentGroups,rejectedProviders:rejected,opportunities,reasons
+  };
+}
+
+
+/**
+ * A scanner result is only a candidate. This second-stage API is the mandatory
+ * provider-bound final decision route for callers that want an actionable
+ * decision assessment. Every provider must supply a complete, independently
+ * constructed context; no evidence is synthesized from consensus or another
+ * provider. This function never submits orders.
+ */
+export interface ProviderDecisionContext extends Omit<FullMarketContextInput, "decision"> {
+  decision: DecisionInput;
+}
+export interface ProviderDecisionResult {
+  status: "EVALUATED" | "NO_TRADE";
+  instrument: string;
+  providerConsensusSafe: boolean;
+  decisions: Array<{
+    providerId: string;
+    accountId: string;
+    assessment: FullMarketContextAssessment;
+  }>;
+  rejectedProviders: Array<{ providerId: string; reason: string }>;
+  reasons: string[];
+}
+function sameBars(a: readonly Candle[], b: readonly ProviderCandle[]): boolean {
+  const complete = b.filter(x => x.complete);
+  return a.length === complete.length && a.every((x, i) => {
+    const y = complete[i];
+    return !!y && x.time === y.time && x.open === y.open && x.high === y.high &&
+      x.low === y.low && x.close === y.close && (x.volume ?? y.volume) === y.volume;
+  });
+}
+function timeframeForGranularity(value: OandaGranularity): string {
+  return value;
+}
+
+/**
+ * Provider-bound final decision pipeline. The context map is keyed by exact
+ * provider ID and must contain the provider's own full evidence bundle.
+ */
+export async function evaluateAcrossProviders(
+  sources: readonly ProviderAccountSource[],
+  request: ProviderScanRequest,
+  contexts: Readonly<Record<string, ProviderDecisionContext>>
+): Promise<ProviderDecisionResult> {
+  const scan = await scanAcrossProviders(sources, request);
+  if (scan.status !== "SCANNED" || !scan.providerConsensusSafe) {
+    return {
+      status: "NO_TRADE", instrument: request.instrument,
+      providerConsensusSafe: scan.providerConsensusSafe, decisions: [],
+      rejectedProviders: scan.rejectedProviders,
+      reasons: [...scan.reasons, "Provider scan did not pass; final decisions are blocked"]
+    };
+  }
+
+  const reads = await Promise.all(sources.map(async source => {
+    try {
+      const [quote, candles] = await Promise.all([
+        source.provider.quote(source.accountId, request.instrument, request.now),
+        source.provider.candles(request.instrument, request.granularity, request.candleCount ?? 120)
+      ]);
+      return { source, quote, candles };
+    } catch (error) {
+      return { source, error: error instanceof Error ? error.message : "Provider read failed" };
+    }
+  }));
+  const decisions: ProviderDecisionResult["decisions"] = [];
+  const rejectedProviders: ProviderDecisionResult["rejectedProviders"] = [];
+  for (const read of reads) {
+    const providerId = read.source.provider.providerId;
+    if (!("quote" in read) || !read.quote || !("candles" in read) || !read.candles) {
+      rejectedProviders.push({ providerId, reason: "Provider data could not be re-read for final evidence binding" });
+      continue;
+    }
+    const context = contexts?.[providerId];
+    if (!context) {
+      rejectedProviders.push({ providerId, reason: "Provider-specific full market decision context is missing" });
+      continue;
+    }
+    const quote = read.quote;
+    const snapshot = context.decision?.snapshot;
+    const sourceMatch = snapshot?.sources?.some(s =>
+      s.id === quote.providerId && s.bid === quote.bid && s.ask === quote.ask &&
+      s.observedAt === quote.eventAt
+    );
+    const micro = context.microstructure;
+    const barsMatch = sameBars(context.bars, read.candles) &&
+      sameBars(snapshot?.candles ?? [], read.candles);
+    const identityMatch =
+      snapshot?.symbol?.trim().toUpperCase() === request.instrument &&
+      micro?.symbol?.trim().toUpperCase() === request.instrument &&
+      micro?.now === request.now && micro?.bid === quote.bid && micro?.ask === quote.ask &&
+      micro?.observedAt === quote.eventAt && micro?.receivedAt === quote.receivedAt &&
+      context.decision.now === request.now &&
+      context.portfolio?.asOf === request.now &&
+      context.regimePolicy?.timeframe === timeframeForGranularity(request.granularity) &&
+      context.expectedTimeframe === timeframeForGranularity(request.granularity);
+    if (!sourceMatch || !barsMatch || !identityMatch) {
+      rejectedProviders.push({
+        providerId,
+        reason: "Provider quote, chronological candles, microstructure, portfolio timestamp or timeframe do not bind to this provider's live read"
+      });
+      continue;
+    }
+    const assessment = decideWithFullMarketContext(context);
+    decisions.push({ providerId, accountId: read.source.accountId, assessment });
+  }
+  const anyReady = decisions.some(x => x.assessment.status === "READY");
+  const allProvidersEvaluated = decisions.length === sources.length && rejectedProviders.length === 0;
+  return {
+    status: allProvidersEvaluated && anyReady ? "EVALUATED" : "NO_TRADE",
+    instrument: request.instrument,
+    providerConsensusSafe: true,
+    decisions,
+    rejectedProviders,
+    reasons: [
+      ...(!allProvidersEvaluated ? ["Every provider must have a complete, correctly bound decision context"] : []),
+      ...(!anyReady ? ["No provider passed the full market-context decision gate"] : [])
+    ]
   };
 }
