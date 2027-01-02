@@ -31,3 +31,14 @@ This connection is a real live read-only market-data integration. It is not a tr
 The protected `GET /market/oanda/account-summary` endpoint uses the same OANDA live read-only credential and account ID to retrieve the official account summary. It returns account currency, balance, NAV/equity, available and used margin, and broker-reported counts for open trades, positions and pending orders. It never submits or changes an order.
 
 This is an input to a future trade-risk workflow, not permission to size or place a trade. A real risk calculation must also reconcile full positions and pending orders, account-currency conversion, instrument contract specifications, current spread/slippage/fees, existing strategy-specific exposure and portfolio limits. The endpoint deliberately sets `useForSizing:false` so callers cannot mistake a summary-only response for a fully reconciled account state. A discrepancy or unavailable snapshot must halt new exposure.
+
+
+## Full account state reconciliation
+
+The protected `GET /market/oanda/account-state` endpoint reads the account summary plus the official open-trades, open-positions and pending-orders resources. It validates and returns the individual records and compares their counts with the broker's summary counts.
+
+- `LIVE_ACCOUNT_STATE_READ_ONLY`: returned record counts match the account summary.
+- `ACCOUNT_STATE_MISMATCH`: at least one count differs. Treat the account state as unsafe and block new exposure.
+- Upstream authentication, malformed records, rate limits or service failures return errors; no empty/synthetic account is substituted.
+
+This is a reconciliation checkpoint, not trade approval or position sizing. It does not yet attribute positions to Sentinel strategies, calculate worst-case pending-order exposure, convert all instrument risks into account currency, or validate instrument-specific margin and contract rules. The response always keeps `executionEligible:false` and `useForSizing:false`. The endpoint is read-only.
