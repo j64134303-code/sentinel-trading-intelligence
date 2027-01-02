@@ -28,8 +28,9 @@ test("performs demo-only app auth, account discovery, account auth and read-only
  const snapshot=await c.connectAndReconcile();
  assert.equal(snapshot.environment,"DEMO");assert.equal(snapshot.authenticated,true);assert.equal(snapshot.permissionScope,"SCOPE_VIEW");assert.deepEqual(snapshot.positions,[]);assert.deepEqual(snapshot.pendingOrders,[]);assert.equal(snapshot.observedAt,123456);
  assert.deepEqual(socket?.sent.map(x=>x.payloadType),[2100,2149,2102,2121,2124]);
- assert.equal(typeof socket?.sent[2]?.payload.ctidTraderAccountId,"number");assert.equal(socket?.sent[2]?.payload.ctidTraderAccountId,1234567890123);
- assert.equal(typeof socket?.sent[3]?.payload.ctidTraderAccountId,"number");assert.equal(typeof socket?.sent[4]?.payload.ctidTraderAccountId,"number");c.close();
+ const authPayload=socket?.sent[2]?.payload as Record<string,unknown>;const traderPayload=socket?.sent[3]?.payload as Record<string,unknown>;const reconcilePayload=socket?.sent[4]?.payload as Record<string,unknown>;
+ assert.equal(typeof authPayload.ctidTraderAccountId,"number");assert.equal(authPayload.ctidTraderAccountId,1234567890123);
+ assert.equal(typeof traderPayload.ctidTraderAccountId,"number");assert.equal(typeof reconcilePayload.ctidTraderAccountId,"number");c.close();
 });
 test("rejects an account-auth response for a different account",async()=>{
  const c=new CTraderDemoReadOnlyClient({...options,socketFactory:()=>new FakeSocket("wrong-account")});
