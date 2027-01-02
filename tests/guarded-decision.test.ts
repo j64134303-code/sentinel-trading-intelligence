@@ -12,8 +12,8 @@ const candles = Array.from({length:40},(_,i)=>{
 const decision: DecisionInput = {
  now, limits:DEFAULT_LIMITS, assetClass:"FOREX", marketDriverHorizon:"INTRADAY",
  snapshot:{symbol:"EURUSD",observedAt:now,candles,sources:[
-  {id:"feed-a",bid:103.89,ask:103.91,observedAt:now},
-  {id:"feed-b",bid:103.89,ask:103.91,observedAt:now}
+  {id:"feed-a",independenceGroup:"vendor-a",bid:103.89,ask:103.91,observedAt:now},
+  {id:"feed-b",independenceGroup:"vendor-b",bid:103.89,ask:103.91,observedAt:now}
  ],spreadBps:1,eventRisk:.1},
  account:{equity:10_000,freeMargin:8_000,dailyDrawdownPct:.2,aggregateOpenRiskPct:0,openPositions:0,proposedRiskPct:.25}
 };
