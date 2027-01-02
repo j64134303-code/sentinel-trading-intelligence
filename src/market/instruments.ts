@@ -50,7 +50,13 @@ const CURRENCY = /^[A-Z]{3}$/;
 
 export function validateInstrument(spec: InstrumentSpec, now: number): string[] {
   const errors: string[] = [];
-  if (!spec.symbol.trim()) errors.push("Instrument symbol is required");
+  if (!spec || typeof spec !== "object") return ["Instrument specification is required"];
+  if (!Number.isFinite(now)) errors.push("Instrument validation time must be finite");
+  if (typeof spec.symbol !== "string" || !spec.symbol.trim()) errors.push("Instrument symbol is required");
+  if (!(["FOREX","PRECIOUS_METAL","ENERGY","AGRICULTURE","INDIVIDUAL_STOCK","ETF","INDEX","CRYPTO","BOND","FUTURE","OPTION"] as const).includes(spec.assetClass)) errors.push("Asset class is not supported");
+  if (!(["CONTINUOUS","EXCHANGE","BROKER_DEFINED"] as const).includes(spec.tradingSession)) errors.push("Trading session is not supported");
+  if (typeof spec.shortSellingAllowed !== "boolean") errors.push("Short-selling permission must be an explicit boolean");
+  if (typeof spec.fractionalQuantityAllowed !== "boolean") errors.push("Fractional-quantity permission must be an explicit boolean");
   if (!CURRENCY.test(spec.quoteCurrency) || !CURRENCY.test(spec.accountCurrency)) {
     errors.push("Quote and account currencies must be ISO-style three-letter codes");
   }
@@ -64,6 +70,7 @@ export function validateInstrument(spec: InstrumentSpec, now: number): string[] 
   })) {
     if (!Number.isFinite(value) || value <= 0) errors.push(`${name} must be greater than zero`);
   }
+  if (spec.fractionalQuantityAllowed === false && Number.isFinite(spec.minQuantity) && Number.isFinite(spec.quantityStep) && (!Number.isInteger(spec.minQuantity) || !Number.isInteger(spec.quantityStep))) errors.push("Non-fractional instruments require integer minimum quantity and quantity step");
   if (spec.expiryAt !== undefined && (!Number.isFinite(spec.expiryAt) || spec.expiryAt <= now)) {
     errors.push("Expiring instrument has an invalid or elapsed expiry");
   }
