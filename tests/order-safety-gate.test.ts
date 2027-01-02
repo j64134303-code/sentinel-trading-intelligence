@@ -71,3 +71,12 @@ test("strategy field must match the bound system identity", () => {
   const result = evaluateOrderSafetyGate({...base, strategyId:"other-strategy"});
   assert.ok(result.reasons.includes("Order strategy does not match its bound system identity"));
 });
+
+
+test("truthy non-boolean approval evidence is rejected", () => {
+  const result = evaluateOrderSafetyGate({
+    ...base,
+    explicitApproval: "approved" as unknown as boolean
+  });
+  assert.ok(result.reasons.includes("Order is not in APPROVED state with explicit approval"));
+});
