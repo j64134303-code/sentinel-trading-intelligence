@@ -25,6 +25,17 @@ test("provider reset requires valid operator proof and a recent approval",async(
  await f.resetProviderAfterOperatorReview({providerId:"feed-a",operatorId:"operator-1",approvalReference:"ticket-1",proof:"signed-reset",issuedAt:now},now);
  assert.equal(f.inspectProvider("feed-a").halted,false);
 });
+test("operator recovery preserves accepted sequence watermarks against replay",async()=>{
+ let allow=true;
+ const f=new AuthenticatedMarketFeedIntake({verify:async()=>allow},{...policy,maxConsecutiveAuthFailures:1},[registration],resetAuthorizer);
+ assert.equal((await f.ingest(message({sequence:1}),now)).status,"ACCEPTED");
+ allow=false;
+ assert.equal((await f.ingest(message({sequence:2}),now)).status,"BLOCKED");
+ allow=true;
+ await f.resetProviderAfterOperatorReview({providerId:"feed-a",operatorId:"operator-1",approvalReference:"ticket-replay",proof:"signed-reset",issuedAt:now},now);
+ assert.equal((await f.ingest(message({sequence:1}),now)).status,"BLOCKED");
+ assert.equal((await f.ingest(message({sequence:2}),now)).status,"ACCEPTED");
+});
 test("truthy non-boolean feed authentication cannot accept a quote",async()=>{
  const f=new AuthenticatedMarketFeedIntake({verify:async()=> "yes" as unknown as boolean},policy,[registration]);
  assert.equal((await f.ingest(message(),now)).status,"BLOCKED");
