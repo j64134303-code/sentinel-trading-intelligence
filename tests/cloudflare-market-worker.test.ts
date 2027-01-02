@@ -92,3 +92,43 @@ test("cloud Worker rejects invalid ECB count before making a provider request",a
   assert.equal(response.status,400);assert.equal(calls,0);
  });
 });
+
+const liveOandaEnv={...env,OANDA_API_TOKEN:"oanda-live-read-only-token-for-test",OANDA_ACCOUNT_ID:"001-001-1234567-001",OANDA_ENVIRONMENT:"LIVE_READ_ONLY" as const};
+test("protected OANDA endpoint reads actual live-account pricing and labels it read-only",async()=>{
+ await withFetch(async(input,init)=>{
+  assert.match(String(input),/^https:\/\/api-fxtrade\.oanda\.com\/v3\/accounts\//);
+  assert.match(String(input),/pricing\?instruments=EUR_USD$/);
+  assert.equal(new Headers(init?.headers).get("authorization"),"Bearer "+liveOandaEnv.OANDA_API_TOKEN);
+  assert.equal(init?.method,"GET");
+  return new Response(JSON.stringify({time:new Date().toISOString(),prices:[{instrument:"EUR_USD",status:"tradeable",time:new Date().toISOString(),bids:[{price:"1.10000",liquidity:1000000}],asks:[{price:"1.10020",liquidity:1000000}]}]}),{status:200});
+ },async()=>{
+  const response=await worker.fetch(new Request("https://sentinel.test/market/oanda/quote?instrument=EUR_USD",{headers:auth}),liveOandaEnv);
+  const body=await response.json() as Record<string,unknown>;
+  assert.equal(response.status,200);assert.equal(body.status,"LIVE_READ_ONLY");assert.equal(body.executionEligible,false);
+  assert.equal(body.providerId,"oanda");assert.equal(body.bid,1.1);assert.equal(body.ask,1.1002);
+  assert.equal(body.priceType,"OANDA_ACCOUNT_LIVE_PRICING");
+ });
+});
+test("protected OANDA candle endpoint retrieves real read-only broker candles",async()=>{
+ await withFetch(async(input,init)=>{
+  assert.match(String(input),/^https:\/\/api-fxtrade\.oanda\.com\/v3\/instruments\/EUR_USD\/candles\?/);
+  assert.equal(init?.method,"GET");
+  const now=Date.now();
+  return new Response(JSON.stringify({instrument:"EUR_USD",granularity:"M5",candles:Array.from({length:30},(_,i)=>({time:new Date(now-(30-i)*300_000).toISOString(),mid:{o:"1.1000",h:"1.1010",l:"1.0990",c:"1.1005"},volume:25,complete:true}))}),{status:200});
+ },async()=>{
+  const response=await worker.fetch(new Request("https://sentinel.test/market/oanda/candles?instrument=EUR_USD&granularity=M5&count=30",{headers:auth}),liveOandaEnv);
+  const body=await response.json() as Record<string,unknown>;
+  assert.equal(response.status,200);assert.equal(body.status,"LIVE_READ_ONLY");assert.equal(body.executionEligible,false);
+  assert.equal((body.candles as unknown[]).length,30);
+ });
+});
+test("OANDA live routes reject missing credentials, bad symbols and stale prices",async()=>{
+ const missing=await worker.fetch(new Request("https://sentinel.test/market/oanda/quote?instrument=EUR_USD",{headers:auth}),env);
+ assert.equal(missing.status,503);
+ const invalid=await worker.fetch(new Request("https://sentinel.test/market/oanda/quote?instrument=EUR/USD",{headers:auth}),liveOandaEnv);
+ assert.equal(invalid.status,400);
+ await withFetch(async()=>new Response(JSON.stringify({time:new Date().toISOString(),prices:[{instrument:"EUR_USD",status:"tradeable",time:new Date(Date.now()-10_000).toISOString(),bids:[{price:"1.1",liquidity:1}],asks:[{price:"1.1002",liquidity:1}]}]}),{status:200}),async()=>{
+  const stale=await worker.fetch(new Request("https://sentinel.test/market/oanda/quote?instrument=EUR_USD",{headers:auth}),liveOandaEnv);
+  assert.equal(stale.status,502);
+ });
+});
