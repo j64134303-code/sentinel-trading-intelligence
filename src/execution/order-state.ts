@@ -17,5 +17,5 @@ export function transitionOrder(state: OrderState, event: OrderEvent): OrderStat
   return next;
 }
 export function maySubmitOrder(state: OrderState, explicitApproval: boolean): boolean {
-  return state === "APPROVED" && explicitApproval;
+  return state === "APPROVED" && explicitApproval === true;
 }
