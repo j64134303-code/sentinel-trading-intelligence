@@ -307,8 +307,12 @@ test("cTrader demo quote route opens, authenticates, reads a fresh quote and clo
  const original=(globalThis as unknown as {WebSocket?:unknown}).WebSocket;
  Object.defineProperty(globalThis,"WebSocket",{value:RouteSocket,configurable:true,writable:true});
  try{
-  const tokenVault={idFromName:(name:string)=>name,get:(_id:unknown)=>({fetch:async(_request:Request)=>new Response(JSON.stringify({accessToken:"access-token-from-vault"}),{status:200,headers:{"content-type":"application/json"}})})};
-  const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_REDIRECT_URI:"https://sentinel.test/market/ctrader/oauth/callback",CTRADER_DEMO_ACCOUNT_ID:accountId,CTRADER_TOKEN_VAULT:tokenVault};
+  const tokenVault={idFromName:(name:string)=>name,get:(_id:unknown)=>({fetch:async(request:Request)=>{
+   const path=new URL(request.url).pathname;
+   const body=path==="/accounts/selected"?{accountId}:path==="/refresh"?{accessToken:"access-token-from-vault"}:{};
+   return new Response(JSON.stringify(body),{status:200,headers:{"content-type":"application/json"}});
+  }})};
+  const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_REDIRECT_URI:"https://sentinel.test/market/ctrader/oauth/callback",CTRADER_TOKEN_VAULT:tokenVault};
   const response=await worker.fetch(new Request("https://sentinel.test/market/ctrader/demo/quote?symbol=EURUSD",{headers:auth}),configured);
   const body=await response.json() as Record<string,unknown>;
   assert.equal(response.status,200);assert.equal(body.status,"DEMO_READ_ONLY_FRESH_QUOTE");
