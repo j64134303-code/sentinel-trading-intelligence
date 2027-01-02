@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {CTraderDemoReadOnlyClient,CTraderOpenApiError,exchangeCTraderOAuthToken,type CTraderSocket,type CTraderSocketEvent} from "../src/execution/ctrader-demo-readonly-client.ts";
 import {CTRADER_OPEN_API_PAYLOAD} from "../src/execution/ctrader-openapi-json.ts";
 class FakeSocket implements CTraderSocket{
- readyState=0;sent:Record<string,unknown>[]=[];listeners=new Map<string,Set<(e:CTraderSocketEvent)=>void>>();private scenario:"ok"|"wrong-account"|"malformed-reconcile";
- constructor(scenario:"ok"|"wrong-account"|"malformed-reconcile"="ok"){this.scenario=scenario;setTimeout(()=>{this.readyState=1;this.emit("open",{});},0);}
+ readyState=0;sent:Record<string,unknown>[]=[];listeners=new Map<string,Set<(e:CTraderSocketEvent)=>void>>();private scenario:"ok"|"wrong-account"|"malformed-reconcile"|"trade-scope"|"missing-environment";
+ constructor(scenario:"ok"|"wrong-account"|"malformed-reconcile"|"trade-scope"|"missing-environment"="ok"){this.scenario=scenario;setTimeout(()=>{this.readyState=1;this.emit("open",{});},0);}
  addEventListener(type:"open"|"message"|"error"|"close",fn:(e:CTraderSocketEvent)=>void){const s=this.listeners.get(type)??new Set();s.add(fn);this.listeners.set(type,s);}
  removeEventListener(type:"open"|"message"|"error"|"close",fn:(e:CTraderSocketEvent)=>void){this.listeners.get(type)?.delete(fn);}
  emit(type:string,event:CTraderSocketEvent){for(const fn of this.listeners.get(type)??[])fn(event);}
@@ -13,7 +13,7 @@ class FakeSocket implements CTraderSocket{
   const accountId="1234567890123";
   const replies:Record<number,{type:number;payload:Record<string,unknown>}>={
    [CTRADER_OPEN_API_PAYLOAD.APPLICATION_AUTH_REQ]:{type:CTRADER_OPEN_API_PAYLOAD.APPLICATION_AUTH_RES,payload:{}},
-   [CTRADER_OPEN_API_PAYLOAD.GET_ACCOUNT_LIST_BY_ACCESS_TOKEN_REQ]:{type:CTRADER_OPEN_API_PAYLOAD.GET_ACCOUNT_LIST_BY_ACCESS_TOKEN_RES,payload:{permissionScope:"SCOPE_VIEW",ctidTraderAccount:[{ctidTraderAccountId:accountId,isLive:false}]}},
+   [CTRADER_OPEN_API_PAYLOAD.GET_ACCOUNT_LIST_BY_ACCESS_TOKEN_REQ]:{type:CTRADER_OPEN_API_PAYLOAD.GET_ACCOUNT_LIST_BY_ACCESS_TOKEN_RES,payload:{permissionScope:this.scenario==="trade-scope"?"SCOPE_TRADE":"SCOPE_VIEW",ctidTraderAccount:[{ctidTraderAccountId:accountId,...(this.scenario==="missing-environment"?{}:{isLive:false})}]}},
    [CTRADER_OPEN_API_PAYLOAD.ACCOUNT_AUTH_REQ]:{type:CTRADER_OPEN_API_PAYLOAD.ACCOUNT_AUTH_RES,payload:{ctidTraderAccountId:this.scenario==="wrong-account"?"1234567890124":accountId}},
    [CTRADER_OPEN_API_PAYLOAD.TRADER_REQ]:{type:CTRADER_OPEN_API_PAYLOAD.TRADER_RES,payload:{ctidTraderAccountId:accountId,trader:{balance:100000,moneyDigits:2,leverage:100}}},
    [CTRADER_OPEN_API_PAYLOAD.RECONCILE_REQ]:{type:CTRADER_OPEN_API_PAYLOAD.RECONCILE_RES,payload:{ctidTraderAccountId:accountId,position:this.scenario==="malformed-reconcile"?{}:[],order:[]}},
@@ -117,4 +117,14 @@ test("discovers only explicitly OAuth-granted cTrader accounts without authentic
  const accounts=await client.discoverGrantedAccounts();
  assert.deepEqual(accounts,[{ctidTraderAccountId:"1234567890123",isLive:false}]);
  assert.deepEqual(socket?.sent.map(x=>x.payloadType),[2100,2149]);
+});
+
+
+test("rejects a cTrader OAuth grant with trading scope on the read-only quote connector",async()=>{
+ const c=new CTraderDemoReadOnlyClient({...options,socketFactory:()=>new FakeSocket("trade-scope")});
+ await assert.rejects(()=>c.connectAndReconcile(),(e:unknown)=>e instanceof CTraderOpenApiError&&e.category==="AUTHENTICATION");
+});
+test("rejects a cTrader account whose demo/live environment is not explicitly supplied",async()=>{
+ const c=new CTraderDemoReadOnlyClient({...options,socketFactory:()=>new FakeSocket("missing-environment")});
+ await assert.rejects(()=>c.connectAndReconcile(),(e:unknown)=>e instanceof CTraderOpenApiError&&e.category==="ACCOUNT_MISMATCH");
 });
