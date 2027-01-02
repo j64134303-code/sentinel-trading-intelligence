@@ -93,6 +93,7 @@ export class CTraderDemoReadOnlyClient {
    const positions=reconciliation.payload.position??[],orders=reconciliation.payload.order??[];
    if(!Array.isArray(positions)||!positions.every(isRecord)||!Array.isArray(orders)||!orders.every(isRecord))throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader reconciliation contains malformed positions or orders");
    const scope=list.payload.permissionScope;
+   if(scope!=="SCOPE_VIEW")throw new CTraderOpenApiError("AUTHENTICATION","Sentinel read-only connector requires cTrader accounts-only permission scope");
    return {brokerId:"ctrader",accountId:this.#accountId,environment:"DEMO",authenticated:true,permissionScope:scope==="SCOPE_VIEW"||scope==="SCOPE_TRADE"?scope:"UNKNOWN",trader:traderRes.payload.trader,positions, pendingOrders:orders,observedAt:this.#now()};
   }catch(error){this.close();if(error instanceof CTraderOpenApiError)throw error;throw new CTraderOpenApiError("TRANSPORT","cTrader connection or reconciliation failed");}
  }
