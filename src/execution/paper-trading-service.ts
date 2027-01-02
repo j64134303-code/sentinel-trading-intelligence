@@ -39,7 +39,7 @@ export class SentinelPaperTradingService {
    return reject("Order, authenticated independent quotes or depth snapshot are missing");
   const accepted=[];
   for (const message of messages) {
-   const intake=await this.intake.ingest(message,now);
+   const intake=await this.intake.ingest(message);
    if (intake.status!=="ACCEPTED") return reject("A market provider quote was not accepted", intake.reason);
    accepted.push(intake.quote);
   }
