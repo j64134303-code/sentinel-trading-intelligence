@@ -16,9 +16,9 @@ class FakeSocket implements CTraderSocket{
    [CTRADER_OPEN_API_PAYLOAD.GET_ACCOUNT_LIST_BY_ACCESS_TOKEN_REQ]:{type:CTRADER_OPEN_API_PAYLOAD.GET_ACCOUNT_LIST_BY_ACCESS_TOKEN_RES,payload:{permissionScope:"SCOPE_VIEW",ctidTraderAccount:[{ctidTraderAccountId:accountId,isLive:false}]}},
    [CTRADER_OPEN_API_PAYLOAD.ACCOUNT_AUTH_REQ]:{type:CTRADER_OPEN_API_PAYLOAD.ACCOUNT_AUTH_RES,payload:{ctidTraderAccountId:this.scenario==="wrong-account"?"1234567890124":accountId}},
    [CTRADER_OPEN_API_PAYLOAD.TRADER_REQ]:{type:CTRADER_OPEN_API_PAYLOAD.TRADER_RES,payload:{ctidTraderAccountId:accountId,trader:{balance:100000,moneyDigits:2,leverage:100}}},
-   [CTRADER_OPEN_API_PAYLOAD.RECONCILE_REQ]:{type:CTRADER_OPEN_API_PAYLOAD.RECONCILE_RES,payload:{ctidTraderAccountId:accountId,position:this.scenario==="malformed-reconcile"?{}:[],order:[]}}
+   [CTRADER_OPEN_API_PAYLOAD.RECONCILE_REQ]:{type:CTRADER_OPEN_API_PAYLOAD.RECONCILE_RES,payload:{ctidTraderAccountId:accountId,position:this.scenario==="malformed-reconcile"?{}:[],order:[]}},\n   [CTRADER_OPEN_API_PAYLOAD.SYMBOLS_LIST_REQ]:{type:CTRADER_OPEN_API_PAYLOAD.SYMBOLS_LIST_RES,payload:{ctidTraderAccountId:accountId,symbol:[{symbolId:1,symbolName:"EURUSD",enabled:true},{symbolId:2,symbolName:"GBPUSD",enabled:false}]}},\n   [CTRADER_OPEN_API_PAYLOAD.SUBSCRIBE_SPOTS_REQ]:{type:CTRADER_OPEN_API_PAYLOAD.SUBSCRIBE_SPOTS_RES,payload:{ctidTraderAccountId:accountId}}
   };
-  const reply=replies[req.payloadType];if(reply)setTimeout(()=>this.emit("message",{data:JSON.stringify({clientMsgId:req.clientMsgId,payloadType:reply.type,payload:reply.payload})}),0);
+  const reply=replies[req.payloadType];if(reply)setTimeout(()=>{this.emit("message",{data:JSON.stringify({clientMsgId:req.clientMsgId,payloadType:reply.type,payload:reply.payload})});if(req.payloadType===CTRADER_OPEN_API_PAYLOAD.SUBSCRIBE_SPOTS_REQ)this.emit("message",{data:JSON.stringify({payloadType:CTRADER_OPEN_API_PAYLOAD.SPOT_EVENT,payload:{ctidTraderAccountId:accountId,symbolId:1,bid:110000,ask:110010,timestamp:1700000000000}})});},0);
  }
  close(){this.readyState=3;this.emit("close",{});}
 }
@@ -53,4 +53,23 @@ test("uses POST for cTrader refresh-token exchange",async()=>{
 });
 test("rejects OAuth responses missing refresh credentials",async()=>{
  await assert.rejects(()=>exchangeCTraderOAuthToken({clientId:"app-id",clientSecret:"app-secret",grantType:"refresh_token",refreshToken:"refresh",fetchImpl:async()=>new Response(JSON.stringify({accessToken:"access",expiresIn:10}),{status:200})}),CTraderOpenApiError);
+});
+
+test("discovers broker symbols and receives normalized read-only bid/ask spot events",async()=>{
+ const c=new CTraderDemoReadOnlyClient({...options,socketFactory:()=>new FakeSocket()});
+ await c.connectAndReconcile();
+ const symbols=await c.listSymbols();
+ assert.deepEqual(symbols.map(s=>s.symbolName),["EURUSD","GBPUSD"]);
+ assert.equal(symbols[0].enabled,true);assert.equal(symbols[1].enabled,false);
+ let quote:unknown;
+ await c.subscribeToSpots([1],q=>{quote=q;});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.deepEqual(quote,{accountId:"1234567890123",symbolId:1,bid:1.1,ask:1.1001,timestamp:1700000000000,receivedAt:123456});
+ c.close();
+});
+test("does not allow symbol discovery or quote subscriptions before account authentication",async()=>{
+ const c=new CTraderDemoReadOnlyClient({...options,socketFactory:()=>new FakeSocket()});
+ await assert.rejects(()=>c.listSymbols(),CTraderOpenApiError);
+ await assert.rejects(()=>c.subscribeToSpots([1],()=>{}),CTraderOpenApiError);
+ c.close();
 });
