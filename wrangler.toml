@@ -7,6 +7,9 @@ workers_dev = true
 enabled = true
 head_sampling_rate = 1.0
 
+[triggers]
+crons = ["*/15 * * * *"]
+
 [[durable_objects.bindings]]
 name = "CTRADER_TOKEN_VAULT"
 class_name = "CTraderTokenVault"
@@ -15,3 +18,15 @@ class_name = "CTraderTokenVault"
 [exports.CTraderTokenVault]
 type = "durable-object"
 storage = "sqlite"
+
+[[durable_objects.bindings]]
+name = "SENTINEL_MARKET_OBSERVATIONS"
+class_name = "MarketObservationStore"
+
+[exports.MarketObservationStore]
+type = "durable-object"
+storage = "sqlite"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["MarketObservationStore"]
