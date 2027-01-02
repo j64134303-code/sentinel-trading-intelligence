@@ -7,13 +7,13 @@ import type {PaperAccountDecision,PaperAccountPolicy,PaperInstrumentSpec} from "
 const order:PaperIOCOrder={orderId:"proposal-1",strategyId:"strategy-1",symbol:"EURUSD",side:"BUY",quantity:2,limitPrice:1.2,submittedAt:9600,arrivalAt:9700};
 const book:PaperBookSnapshot={snapshotId:"book-1",providerId:"feed-a",providerGroup:"group-a",symbol:"EURUSD",eventAt:9000,receivedAt:9500,sequence:1,authenticationProof:"signed",bids:[{price:1.19,quantity:10}],asks:[{price:1.2,quantity:10}]};
 const execution=simulatePaperIOC(order,book,{maxBookAgeMs:2000,maxFutureSkewMs:100,maximumLevels:5,adverseSlippageBps:0,commissionBps:1},10000) as PaperExecutionResult;
-const request={proposal:{proposalId:"proposal-1",accountId:"account-1"},order,now:10000} as unknown as PersonalPaperTradeRequest;
+const request={proposal:{proposalId:"proposal-1",accountId:"account-1"},order} as unknown as PersonalPaperTradeRequest;
 const instrument:PaperInstrumentSpec={symbol:"EURUSD",baseCurrency:"EUR",quoteCurrency:"USD",unitsPerOrderUnit:1000,initialMarginRate:0.1};
 const policy:PaperAccountPolicy={currencyMinorUnits:{USD:2}};
 function decision():PaperAccountDecision{return {accepted:true,duplicate:false,state:{accountId:"account-1",accountCurrency:"USD",sequence:1,cash:[],positions:[],realisedPnlEvents:[],feeEvents:[],appliedOrders:{},halted:false,haltReasons:[]},realisedPnlMinor:0,feesMinor:1,marginUsedMinor:10,availableMarginMinor:100,reasons:[]};}
 function make(personalResult:PersonalPaperTradeResult,storeOverride?:Partial<PaperAccountExecutionStore>){
  let calls=0,accountId="";
- const personal={evaluate:async()=>personalResult} as unknown as SentinelPersonalPaperTradingService;
+ const personal={currentServerTime:()=>10000,evaluate:async()=>personalResult} as unknown as SentinelPersonalPaperTradingService;
  const store:PaperAccountExecutionStore={apply:async(id,o,r,i,p,n)=>{calls++;accountId=id;return storeOverride?.apply?storeOverride.apply(id,o,r,i,p,n):decision();}};
  const service=new SentinelAccountedPaperTradingService(personal,store,instrument,policy);
  return {service,get calls(){return calls;},get accountId(){return accountId;}};
