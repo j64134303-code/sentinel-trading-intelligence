@@ -8,6 +8,7 @@ interface VaultStorage {
 interface VaultState { storage:VaultStorage; }
 interface StoredTokenBundle { accessToken:string; refreshToken:string; expiresAt:number; updatedAt:number; }
 interface StoredAuthorizationState { hash:string; redirectUri:string; expiresAt:number; }
+interface StoredGrantedAccount { ctidTraderAccountId:string; isLive:boolean; brokerTitle?:string; traderLogin?:string; accountType?:string; }
 const nonEmpty=(value:unknown):value is string=>typeof value==="string"&&value.trim().length>0;
 const hex=(bytes:Uint8Array)=>Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
 async function digest(value:string):Promise<string>{return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))));}
@@ -57,6 +58,26 @@ export class CTraderTokenVault {
     }finally{this.#authorizationCallbackInFlight=false;}
   }
 
+  async saveGrantedAccounts(accounts:StoredGrantedAccount[]):Promise<void>{
+    if(!Array.isArray(accounts)||accounts.length>100||!accounts.every(a=>a&&/^[1-9][0-9]{0,18}$/.test(a.ctidTraderAccountId)&&Number.isSafeInteger(Number(a.ctidTraderAccountId))&&typeof a.isLive==="boolean"))throw new Error("Invalid cTrader granted-account list");
+    await this.#storage.put("granted_accounts",accounts);
+    const selected=await this.#storage.get<string>("selected_account_id");
+    if(selected&&!accounts.some(a=>a.ctidTraderAccountId===selected&&!a.isLive))await this.#storage.delete("selected_account_id");
+  }
+  async selectDemoAccount(accountId:string):Promise<{selected:true;accountId:string}>{
+    if(!/^[1-9][0-9]{0,18}$/.test(accountId)||!Number.isSafeInteger(Number(accountId)))throw new Error("Invalid cTrader account ID");
+    const accounts=await this.#storage.get<StoredGrantedAccount[]>("granted_accounts")??[];
+    if(!accounts.some(a=>a.ctidTraderAccountId===accountId&&a.isLive===false))throw new Error("Only an OAuth-granted demo account can be selected");
+    await this.#storage.put("selected_account_id",accountId);
+    return {selected:true,accountId};
+  }
+  async getSelectedDemoAccount():Promise<string|null>{
+    const id=await this.#storage.get<string>("selected_account_id");
+    if(!id)return null;
+    const accounts=await this.#storage.get<StoredGrantedAccount[]>("granted_accounts")??[];
+    return accounts.some(a=>a.ctidTraderAccountId===id&&a.isLive===false)?id:null;
+  }
+
   async getValidTokens(clientId:string,clientSecret:string,now=Date.now()):Promise<{accessToken:string;expiresAt:number}>{
     if(!nonEmpty(clientId)||!nonEmpty(clientSecret))throw new Error("cTrader OAuth application configuration is incomplete");
     const current=await this.#storage.get<StoredTokenBundle>("token_bundle");
@@ -94,6 +115,20 @@ export class CTraderTokenVault {
           return new Response("invalid_request",{status:400});
         const result=await this.completeAuthorization({code:input.code,state:input.state,redirectUri:input.redirectUri,clientId:input.clientId,clientSecret:input.clientSecret});
         return new Response(JSON.stringify(result),{status:200,headers:{"content-type":"application/json","cache-control":"no-store"}});
+      }
+      if(path==="/accounts/save"){
+        if(!Array.isArray(input.accounts))return new Response("invalid_request",{status:400});
+        await this.saveGrantedAccounts(input.accounts as StoredGrantedAccount[]);
+        return new Response(JSON.stringify({saved:true,count:input.accounts.length}),{status:200,headers:{"content-type":"application/json","cache-control":"no-store"}});
+      }
+      if(path==="/accounts/select"){
+        if(!nonEmpty(input.accountId))return new Response("invalid_request",{status:400});
+        const result=await this.selectDemoAccount(input.accountId);
+        return new Response(JSON.stringify(result),{status:200,headers:{"content-type":"application/json","cache-control":"no-store"}});
+      }
+      if(path==="/accounts/selected"){
+        const accountId=await this.getSelectedDemoAccount();
+        return new Response(JSON.stringify({accountId}),{status:200,headers:{"content-type":"application/json","cache-control":"no-store"}});
       }
       if(path==="/refresh"){
         if(!nonEmpty(input.clientId)||!nonEmpty(input.clientSecret))return new Response("invalid_request",{status:400});
