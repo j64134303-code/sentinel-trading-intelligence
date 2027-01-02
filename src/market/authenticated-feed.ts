@@ -118,6 +118,7 @@ export class AuthenticatedMarketFeedIntake {
   let approved=false;
   try{approved=(await this.resetAuthorizer.verify({...input}))===true;}catch{approved=false;}
   if(approved!==true)throw new Error("Operator approval verification failed; provider remains halted");
-  r.halted=false;r.authFailures=0;r.minuteCount=0;r.minuteStart=0;r.lastSequenceBySymbol.clear();
+  // Preserve per-symbol sequence watermarks across recovery to prevent replay after operator reset.
+  r.halted=false;r.authFailures=0;r.minuteCount=0;r.minuteStart=0;
  }
 }
