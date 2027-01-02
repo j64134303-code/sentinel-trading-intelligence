@@ -11,6 +11,7 @@ head_sampling_rate = 1.0
 name = "CTRADER_TOKEN_VAULT"
 class_name = "CTraderTokenVault"
 
-[[migrations]]
-tag = "v1-ctrader-token-vault"
-new_sqlite_classes = ["CTraderTokenVault"]
+
+[exports.CTraderTokenVault]
+type = "durable-object"
+storage = "sqlite"
