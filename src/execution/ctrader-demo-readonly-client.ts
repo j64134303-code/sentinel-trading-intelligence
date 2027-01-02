@@ -142,10 +142,17 @@ export class CTraderDemoReadOnlyClient {
   if(!Array.isArray(symbolIds)||symbolIds.length<1||symbolIds.length>20||!symbolIds.every(x=>Number.isSafeInteger(x)&&x>0)||new Set(symbolIds).size!==symbolIds.length)throw new CTraderOpenApiError("CONFIGURATION","Provide 1–20 unique valid cTrader symbol IDs");
   if(typeof onQuote!=="function")throw new TypeError("A quote callback is required");
   this.#spotHandler=onQuote;
-  const res=await this.#request(CTRADER_OPEN_API_PAYLOAD.SUBSCRIBE_SPOTS_REQ,CTRADER_OPEN_API_PAYLOAD.SUBSCRIBE_SPOTS_RES,{ctidTraderAccountId:Number(this.#accountId),symbolId:symbolIds,subscribeToSpotTimestamp:true});
-  this.#assertNoProviderError(res,"cTrader spot subscription failed");
-  if(accountId(res.payload.ctidTraderAccountId)!==this.#accountId)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","cTrader spot subscription acknowledged a different account");
+  const previousSymbols=new Set(this.#subscribedSymbolIds);
   for(const id of symbolIds)this.#subscribedSymbolIds.add(id);
+  try{
+   const res=await this.#request(CTRADER_OPEN_API_PAYLOAD.SUBSCRIBE_SPOTS_REQ,CTRADER_OPEN_API_PAYLOAD.SUBSCRIBE_SPOTS_RES,{ctidTraderAccountId:Number(this.#accountId),symbolId:symbolIds,subscribeToSpotTimestamp:true});
+   this.#assertNoProviderError(res,"cTrader spot subscription failed");
+   if(accountId(res.payload.ctidTraderAccountId)!==this.#accountId)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","cTrader spot subscription acknowledged a different account");
+  }catch(error){
+   for(const id of this.#subscribedSymbolIds)if(!previousSymbols.has(id))this.#subscribedSymbolIds.delete(id);
+   if(this.#subscribedSymbolIds.size===0)this.#spotHandler=null;
+   throw error;
+  }
  }
  #dispatchSpot(payload:Record<string,unknown>):void{
   if(!this.#accountAuthenticated||!this.#spotHandler||accountId(payload.ctidTraderAccountId)!==this.#accountId)return;
