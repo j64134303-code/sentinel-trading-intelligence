@@ -56,20 +56,44 @@ export async function exchangeCTraderOAuthToken(input:{clientId:string;clientSec
  * Use an approved Spotware app, an account token with accounts scope, and server-side secrets.
  */
 export class CTraderDemoReadOnlyClient {
- readonly #clientId:string;readonly #clientSecret:string;readonly #accessToken:string;readonly #accountId:string;
+ readonly #clientId:string;readonly #clientSecret:string;readonly #accessToken:string;readonly #accountId:string|null;
  readonly #socketFactory:CTraderSocketFactory;readonly #timeoutMs:number;readonly #now:()=>number;
  #socket:CTraderSocket|null=null;#messageListener:((e:CTraderSocketEvent)=>void)|null=null;#errorListener:((e:CTraderSocketEvent)=>void)|null=null;#closeListener:((e:CTraderSocketEvent)=>void)|null=null;
  #pending=new Map<string,{resolve:(v:CTraderJsonEnvelope)=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>}>();
  #accountAuthenticated=false;#spotHandler:((quote:CTraderSpotQuote)=>void)|null=null;#subscribedSymbolIds=new Set<number>();
- constructor(options:{clientId:string;clientSecret:string;accessToken:string;accountId:string;socketFactory?:CTraderSocketFactory;timeoutMs?:number;now?:()=>number}){
+ constructor(options:{clientId:string;clientSecret:string;accessToken:string;accountId?:string;socketFactory?:CTraderSocketFactory;timeoutMs?:number;now?:()=>number}){
   if(!nonEmpty(options.clientId)||!nonEmpty(options.clientSecret)||!nonEmpty(options.accessToken))throw new CTraderOpenApiError("CONFIGURATION","cTrader application and account credentials are required");
-  if(!validateCTraderDemoAccountId(options.accountId))throw new CTraderOpenApiError("CONFIGURATION","cTrader demo account ID is invalid or exceeds safe integer precision");
-  this.#clientId=options.clientId;this.#clientSecret=options.clientSecret;this.#accessToken=options.accessToken;this.#accountId=options.accountId;
+  if(options.accountId!==undefined&&!validateCTraderDemoAccountId(options.accountId))throw new CTraderOpenApiError("CONFIGURATION","cTrader demo account ID is invalid or exceeds safe integer precision");
+  this.#clientId=options.clientId;this.#clientSecret=options.clientSecret;this.#accessToken=options.accessToken;this.#accountId=options.accountId??null;
   this.#socketFactory=options.socketFactory??((url)=>new WebSocket(url) as unknown as CTraderSocket);
   this.#timeoutMs=options.timeoutMs??10000;this.#now=options.now??Date.now;
   if(!Number.isSafeInteger(this.#timeoutMs)||this.#timeoutMs<500||this.#timeoutMs>30000)throw new TypeError("cTrader request timeout must be 500–30000ms");
  }
+ async discoverGrantedAccounts():Promise<CTraderGrantedAccount[]>{
+  if(this.#socket)throw new CTraderOpenApiError("TRANSPORT","cTrader client is already connected");
+  const socket=this.#socketFactory(CTRADER_DEMO_JSON_ENDPOINT);this.#socket=socket;
+  try{
+   await this.#waitOpen(socket);
+   const app=await this.#request(CTRADER_OPEN_API_PAYLOAD.APPLICATION_AUTH_REQ,CTRADER_OPEN_API_PAYLOAD.APPLICATION_AUTH_RES,{clientId:this.#clientId,clientSecret:this.#clientSecret});
+   this.#assertNoProviderError(app,"cTrader application authentication failed");
+   const list=await this.#request(CTRADER_OPEN_API_PAYLOAD.GET_ACCOUNT_LIST_BY_ACCESS_TOKEN_REQ,CTRADER_OPEN_API_PAYLOAD.GET_ACCOUNT_LIST_BY_ACCESS_TOKEN_RES,{accessToken:this.#accessToken});
+   this.#assertNoProviderError(list,"cTrader account discovery failed");
+   if(list.payload.permissionScope!=="SCOPE_VIEW")throw new CTraderOpenApiError("AUTHENTICATION","Sentinel requires accounts-only cTrader OAuth permission");
+   const granted=list.payload.ctidTraderAccount;
+   if(!Array.isArray(granted))throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader granted-account list is malformed");
+   const accounts:CTraderGrantedAccount[]=[];
+   for(const item of granted){
+    if(!isRecord(item))throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader returned a malformed account entry");
+    const id=accountId(item.ctidTraderAccountId);
+    if(!id||typeof item.isLive!=="boolean")throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader account identity or environment is missing");
+    accounts.push({ctidTraderAccountId:id,isLive:item.isLive,...(Number.isSafeInteger(item.traderLogin)?{traderLogin:String(item.traderLogin)}:{}),...(nonEmpty(item.brokerTitle)?{brokerTitle:item.brokerTitle}:{}),...(nonEmpty(item.accountType)?{accountType:item.accountType}:{})});
+   }
+   return accounts;
+  }catch(error){this.close();if(error instanceof CTraderOpenApiError)throw error;throw new CTraderOpenApiError("TRANSPORT","cTrader account discovery failed");}
+  finally{this.close();}
+ }
  async connectAndReconcile():Promise<CTraderReadOnlySnapshot>{
+  if(!this.#accountId)throw new CTraderOpenApiError("CONFIGURATION","An explicitly selected cTrader demo account is required");
   if(this.#socket)throw new CTraderOpenApiError("TRANSPORT","cTrader client is already connected");
   const socket=this.#socketFactory(CTRADER_DEMO_JSON_ENDPOINT);this.#socket=socket;
   try{
