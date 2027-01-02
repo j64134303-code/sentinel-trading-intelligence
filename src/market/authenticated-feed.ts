@@ -34,7 +34,6 @@ export type FeedIntakeResult=
  | {status:"QUARANTINED"|"BLOCKED";providerId:string;reason:string;providerHalted:boolean};
 export interface FeedIntakePolicy {
  quotePolicy:QuotePolicy;
- maxClockSkewMs:number;
  maxReceiveLatencyMs:number;
  maxMessagesPerMinute:number;
  maxConsecutiveAuthFailures:number;
@@ -65,7 +64,7 @@ export class AuthenticatedMarketFeedIntake {
  private readonly clock:TrustedServerClock;
  constructor(authenticator:FeedAuthenticator,policy:FeedIntakePolicy=DEFAULT_FEED_INTAKE_POLICY,registrations:FeedProviderRegistration[]=[],resetAuthorizer?:FeedOperatorResetAuthorizer,clock:TrustedServerClock=SYSTEM_SERVER_CLOCK){
   this.authenticator=authenticator;this.policy=policy;this.resetAuthorizer=resetAuthorizer;this.clock=clock;
-  if(!Number.isFinite(policy.maxClockSkewMs)||policy.maxClockSkewMs<0||!Number.isFinite(policy.maxReceiveLatencyMs)||policy.maxReceiveLatencyMs<=0||
+  if(!Number.isFinite(policy.maxReceiveLatencyMs)||policy.maxReceiveLatencyMs<=0||
    !Number.isInteger(policy.maxMessagesPerMinute)||policy.maxMessagesPerMinute<1||!Number.isInteger(policy.maxConsecutiveAuthFailures)||policy.maxConsecutiveAuthFailures<1)throw new Error("Invalid feed intake policy");
   for(const registration of registrations){if(!validRegistration(registration)||this.registrations.has(registration.providerId))throw new Error("Invalid or duplicate feed provider registration");this.registrations.set(registration.providerId,{...registration,allowedSymbols:registration.allowedSymbols.map(x=>x.trim().toUpperCase())});this.runtime.set(registration.providerId,{minuteStart:0,minuteCount:0,lastSequenceBySymbol:new Map(),authFailures:0,halted:false});}
  }
@@ -80,7 +79,8 @@ export class AuthenticatedMarketFeedIntake {
   if(!registration.allowedSymbols.includes(String(message.symbol).trim().toUpperCase()))return blocked("Symbol is not permitted for this provider");
   const receiveLatencyMs=now-message.eventAt;
   if(receiveLatencyMs<0||receiveLatencyMs>Math.min(registration.maxReceiveLatencyMs,this.policy.maxReceiveLatencyMs))return blocked("Provider-to-receiver latency exceeds policy");
-  if(now-state.minuteStart>=60_000||now<state.minuteStart){state.minuteStart=now;state.minuteCount=0;}
+  if(now<state.minuteStart)return blocked("Trusted server clock moved backwards; provider intake is blocked");
+  if(now-state.minuteStart>=60_000){state.minuteStart=now;state.minuteCount=0;}
   state.minuteCount++;
   if(state.minuteCount>Math.min(registration.maxMessagesPerMinute,this.policy.maxMessagesPerMinute))return blocked("Provider rate limit exceeded");
   if(registration.requireSequence&&(!Number.isSafeInteger(message.sequence)||message.sequence!<0))return blocked("Required provider sequence is missing or invalid");
