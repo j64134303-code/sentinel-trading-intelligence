@@ -40,10 +40,7 @@ interface SourceRead {
  * Consensus is a safety filter only: each scanner uses that provider's own bid/ask,
  * never a synthetic blended executable price. This module never places orders.
  */
-export async function scanAcrossProviders(
-  sources: readonly ProviderAccountSource[],
-  request: ProviderScanRequest
-): Promise<ProviderScanResult> {
+function validateScanRequest(sources: readonly ProviderAccountSource[], request: ProviderScanRequest): string[] {
   const reasons:string[]=[];
   if(!/^[A-Z0-9_]{3,32}$/.test(request.instrument))reasons.push("Instrument is invalid");
   if(!Number.isFinite(request.now))reasons.push("Scan time is invalid");
@@ -58,9 +55,11 @@ export async function scanAcrossProviders(
     else if(ids.has(s.provider.providerId))reasons.push("Duplicate provider identity is not allowed");
     else ids.add(s.provider.providerId);
   }
-  if(reasons.length)return {status:"NO_TRADE",instrument:request.instrument,providerConsensusSafe:false,providerCount:0,independentGroups:0,rejectedProviders:[],opportunities:[],reasons};
+  return reasons;
+}
 
-  const reads:SourceRead[]=await Promise.all(sources.map(async source=>{
+async function readProviderSnapshots(sources: readonly ProviderAccountSource[], request: ProviderScanRequest, count: number): Promise<SourceRead[]> {
+  return Promise.all(sources.map(async source=>{
     try{
       const [quote,candles]=await Promise.all([
         source.provider.quote(source.accountId,request.instrument,request.now),
@@ -69,6 +68,19 @@ export async function scanAcrossProviders(
       return {source,quote,candles};
     }catch(e){return {source,error:e instanceof Error?e.message:"Provider request failed"};}
   }));
+}
+
+export async function scanAcrossProviders(
+  sources: readonly ProviderAccountSource[],
+  request: ProviderScanRequest,
+  providedReads?: readonly SourceRead[]
+): Promise<ProviderScanResult> {
+  const reasons=validateScanRequest(sources,request);
+  const count=request.candleCount??120;
+  const maxCandleAge=request.maxCandleAgeMs??300_000;
+  if(reasons.length)return {status:"NO_TRADE",instrument:request.instrument,providerConsensusSafe:false,providerCount:0,independentGroups:0,rejectedProviders:[],opportunities:[],reasons};
+
+  const reads:SourceRead[]=providedReads ? [...providedReads] : await readProviderSnapshots(sources,request,count);
   const good=reads.filter((x):x is SourceRead&{quote:NonNullable<SourceRead["quote"]>;candles:ProviderCandle[]}=>!!x.quote&&!!x.candles);
   const rejected=reads.filter(x=>x.error).map(x=>({providerId:x.source.provider.providerId,reason:x.error!}));
   const assessment=assessQuoteConsensus(good.map(x=>x.quote),request.instrument,request.now,request.quotePolicy??DEFAULT_QUOTE_POLICY);
@@ -145,7 +157,13 @@ export async function evaluateAcrossProviders(
   request: ProviderScanRequest,
   contexts: Readonly<Record<string, ProviderDecisionContext>>
 ): Promise<ProviderDecisionResult> {
-  const scan = await scanAcrossProviders(sources, request);
+  const validationErrors = validateScanRequest(sources, request);
+  if (validationErrors.length) {
+    return { status:"NO_TRADE", instrument:request.instrument, providerConsensusSafe:false, decisions:[],
+      rejectedProviders:[], reasons:validationErrors };
+  }
+  const reads = await readProviderSnapshots(sources, request, request.candleCount ?? 120);
+  const scan = await scanAcrossProviders(sources, request, reads);
   if (scan.status !== "SCANNED" || !scan.providerConsensusSafe) {
     return {
       status: "NO_TRADE", instrument: request.instrument,
@@ -155,23 +173,12 @@ export async function evaluateAcrossProviders(
     };
   }
 
-  const reads = await Promise.all(sources.map(async source => {
-    try {
-      const [quote, candles] = await Promise.all([
-        source.provider.quote(source.accountId, request.instrument, request.now),
-        source.provider.candles(request.instrument, request.granularity, request.candleCount ?? 120)
-      ]);
-      return { source, quote, candles };
-    } catch (error) {
-      return { source, error: error instanceof Error ? error.message : "Provider read failed" };
-    }
-  }));
   const decisions: ProviderDecisionResult["decisions"] = [];
   const rejectedProviders: ProviderDecisionResult["rejectedProviders"] = [];
   for (const read of reads) {
     const providerId = read.source.provider.providerId;
     if (!("quote" in read) || !read.quote || !("candles" in read) || !read.candles) {
-      rejectedProviders.push({ providerId, reason: "Provider data could not be re-read for final evidence binding" });
+      rejectedProviders.push({ providerId, reason: "Provider snapshot is unavailable for final evidence binding" });
       continue;
     }
     const context = contexts?.[providerId];
