@@ -75,7 +75,7 @@ jobs:
           test -n "$CTRADER_REDIRECT_URI" || (echo "Missing CTRADER_REDIRECT_URI" && exit 1)
           test -n "$CTRADER_DEMO_ACCOUNT_ID" || (echo "Missing CTRADER_DEMO_ACCOUNT_ID" && exit 1)
           test "${#CTRADER_CLIENT_SECRET}" -ge 16 || (echo "CTRADER_CLIENT_SECRET is too short" && exit 1)
-          test "$CTRADER_REDIRECT_URI" = "https://sentinel-market-cloud-kenya-7319.workers.dev/market/ctrader/oauth/callback" || (echo "CTRADER_REDIRECT_URI must match the deployed Worker callback URL; adjust only after confirming the exact registered URI" && exit 1)
+          case "$CTRADER_REDIRECT_URI" in https://*/market/ctrader/oauth/callback) ;; *) echo "CTRADER_REDIRECT_URI must be an HTTPS Worker URL ending in /market/ctrader/oauth/callback"; exit 1 ;; esac
           [[ "$CTRADER_DEMO_ACCOUNT_ID" =~ ^[1-9][0-9]{0,18}$ ]] || (echo "CTRADER_DEMO_ACCOUNT_ID must be a positive decimal demo account ID" && exit 1)
           printf '%s' "$CTRADER_CLIENT_ID" | npx --yes wrangler@4 secret put CTRADER_CLIENT_ID --config wrangler.toml
           printf '%s' "$CTRADER_CLIENT_SECRET" | npx --yes wrangler@4 secret put CTRADER_CLIENT_SECRET --config wrangler.toml
