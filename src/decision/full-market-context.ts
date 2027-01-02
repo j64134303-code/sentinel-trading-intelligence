@@ -39,7 +39,8 @@ function blocked(reasons: string[], regime: FullMarketContextAssessment["regime"
 }
 
 export function decideWithFullMarketContext(input: FullMarketContextInput): FullMarketContextAssessment {
-  const fallbackRegimePolicy: RegimePolicy = { system: "FOREX", timeframe: "M15", fastEma: 2, slowEma: 3, atrPeriod: 2, efficiencyLookback: 2, volatilityLookback: 5, minimumBars: 7, volatilePercentile: 0.8, maximumAtrToPrice: 0.02, minimumTrendStrengthAtr: 0.5, minimumEfficiencyRatio: 0.5, maximumRangeEfficiencyRatio: 0.2, maximumRangeTrendStrengthAtr: 0.2 };\n  const emptyRegime = assessAdaptiveRegime([], input?.regimePolicy ?? fallbackRegimePolicy);
+  const fallbackRegimePolicy: RegimePolicy = { system: "FOREX", timeframe: "M15", fastEma: 2, slowEma: 3, atrPeriod: 2, efficiencyLookback: 2, volatilityLookback: 5, minimumBars: 7, volatilePercentile: 0.8, maximumAtrToPrice: 0.02, minimumTrendStrengthAtr: 0.5, minimumEfficiencyRatio: 0.5, maximumRangeEfficiencyRatio: 0.2, maximumRangeTrendStrengthAtr: 0.2 };
+  const emptyRegime = assessAdaptiveRegime([], input?.regimePolicy ?? fallbackRegimePolicy);
   const emptyStructure = assessStructure([]);
   const emptyMicro = assessMicrostructure(input?.microstructure as MicrostructureSnapshot, input?.microstructurePolicy as MicrostructurePolicy);
   const emptyDriver = input?.decision?.marketDriverEvidence && input?.decision?.marketDriverPolicy
