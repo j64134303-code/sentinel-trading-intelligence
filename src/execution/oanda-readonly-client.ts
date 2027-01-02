@@ -25,6 +25,18 @@ export interface OandaAccountSummary {
   pendingOrderCount: number;
 }
 
+export interface OandaOpenTrade {
+  id: string; instrument: string; currentUnits: string; price: string; openTime: string; unrealizedPL: string; state: string;
+}
+export interface OandaOpenPositionSide { units: string; averagePrice?: string; unrealizedPL?: string; }
+export interface OandaOpenPosition { instrument: string; long: OandaOpenPositionSide; short: OandaOpenPositionSide; }
+export interface OandaPendingOrder {
+  id: string; type: string; instrument: string; units: string; price?: string; createTime: string; state: string;
+}
+export interface OandaAccountExposure {
+  accountId: string; observedAt: number; openTrades: OandaOpenTrade[];
+  openPositions: OandaOpenPosition[]; pendingOrders: OandaPendingOrder[];
+}
 export interface OandaPrice {
   instrument: string;
   status: "tradeable" | "non-tradeable" | "invalid";
@@ -95,6 +107,45 @@ function parseSummary(body: unknown, expectedAccountId: string): OandaAccountSum
     openPositionCount: a.openPositionCount as number,
     pendingOrderCount: a.pendingOrderCount as number
   };
+}
+function parseOpenTrades(body: unknown): OandaOpenTrade[] {
+  if (!isRecord(body) || !Array.isArray(body.trades)) throw new OandaApiError("INVALID_RESPONSE", "OANDA open-trades response is malformed");
+  return body.trades.map((item) => {
+    if (!isRecord(item) || !nonEmpty(item.id) || !/^[A-Z0-9_]{3,32}$/.test(String(item.instrument)) ||
+        !finiteNumericString(item.currentUnits) || !finiteNumericString(item.price) ||
+        !nonEmpty(item.openTime) || !Number.isFinite(Date.parse(item.openTime)) ||
+        !finiteNumericString(item.unrealizedPL) || !nonEmpty(item.state)) {
+      throw new OandaApiError("INVALID_RESPONSE", "OANDA open-trade record failed validation");
+    }
+    return { id:item.id, instrument:item.instrument as string, currentUnits:item.currentUnits as string,
+      price:item.price as string, openTime:item.openTime as string, unrealizedPL:item.unrealizedPL as string, state:item.state as string };
+  });
+}
+function parseOpenPositions(body: unknown): OandaOpenPosition[] {
+  if (!isRecord(body) || !Array.isArray(body.positions)) throw new OandaApiError("INVALID_RESPONSE", "OANDA open-positions response is malformed");
+  const side=(v:unknown):OandaOpenPositionSide=>{
+    if(!isRecord(v)||!finiteNumericString(v.units))throw new OandaApiError("INVALID_RESPONSE","OANDA position side failed validation");
+    if(v.averagePrice!==undefined&&!finiteNumericString(v.averagePrice))throw new OandaApiError("INVALID_RESPONSE","OANDA position average price is invalid");
+    if(v.unrealizedPL!==undefined&&!finiteNumericString(v.unrealizedPL)&&!(typeof v.unrealizedPL==="string"&&Number(v.unrealizedPL)===0))throw new OandaApiError("INVALID_RESPONSE","OANDA position P/L is invalid");
+    return {units:v.units as string,...(typeof v.averagePrice==="string"?{averagePrice:v.averagePrice}:{}),...(typeof v.unrealizedPL==="string"?{unrealizedPL:v.unrealizedPL}:{})};
+  };
+  return body.positions.map(item=>{
+    if(!isRecord(item)||!nonEmpty(item.instrument)||!/^[A-Z0-9_]{3,32}$/.test(item.instrument)||!isRecord(item.long)||!isRecord(item.short))
+      throw new OandaApiError("INVALID_RESPONSE","OANDA open-position identity or sides are malformed");
+    return {instrument:item.instrument,long:side(item.long),short:side(item.short)};
+  });
+}
+function parsePendingOrders(body: unknown): OandaPendingOrder[] {
+  if(!isRecord(body)||!Array.isArray(body.orders))throw new OandaApiError("INVALID_RESPONSE","OANDA pending-orders response is malformed");
+  return body.orders.map(item=>{
+    if(!isRecord(item)||!nonEmpty(item.id)||!nonEmpty(item.type)||!nonEmpty(item.instrument)||
+      !/^[A-Z0-9_]{3,32}$/.test(item.instrument)||!finiteNumericString(item.units)||!nonEmpty(item.createTime)||
+      !Number.isFinite(Date.parse(item.createTime))||!nonEmpty(item.state)||
+      (item.price!==undefined&&!finiteNumericString(item.price)))
+      throw new OandaApiError("INVALID_RESPONSE","OANDA pending-order record failed validation");
+    return {id:item.id,type:item.type,instrument:item.instrument,units:item.units as string,
+      ...(typeof item.price==="string"?{price:item.price}:{}),createTime:item.createTime,state:item.state};
+  });
 }
 function parsePricing(body: unknown): OandaPricingSnapshot {
   if (!isRecord(body) || !Array.isArray(body.prices) || !nonEmpty(body.time)) {
@@ -169,6 +220,23 @@ export class OandaReadOnlyClient {
 
   async readAccountSummary(accountId: string): Promise<OandaAccountSummary> {
     return parseSummary(await this.#get(`/v3/accounts/${safePathId(accountId)}/summary`), accountId);
+  }
+
+  async readOpenTrades(accountId:string):Promise<OandaOpenTrade[]> {
+    return parseOpenTrades(await this.#get(`/v3/accounts/${safePathId(accountId)}/openTrades`));
+  }
+  async readOpenPositions(accountId:string):Promise<OandaOpenPosition[]> {
+    return parseOpenPositions(await this.#get(`/v3/accounts/${safePathId(accountId)}/openPositions`));
+  }
+  async readPendingOrders(accountId:string):Promise<OandaPendingOrder[]> {
+    return parsePendingOrders(await this.#get(`/v3/accounts/${safePathId(accountId)}/pendingOrders`));
+  }
+  async readAccountExposure(accountId:string,observedAt=Date.now()):Promise<OandaAccountExposure> {
+    if(!Number.isFinite(observedAt))throw new TypeError("Observation time is invalid");
+    const [openTrades,openPositions,pendingOrders]=await Promise.all([
+      this.readOpenTrades(accountId),this.readOpenPositions(accountId),this.readPendingOrders(accountId)
+    ]);
+    return {accountId,observedAt,openTrades,openPositions,pendingOrders};
   }
 
   async readPricing(accountId: string, instruments: readonly string[]): Promise<OandaPricingSnapshot> {
