@@ -70,17 +70,17 @@ async function readProviderSnapshots(sources: readonly ProviderAccountSource[], 
   }));
 }
 
-export async function scanAcrossProviders(
+async function scanProviderReads(
   sources: readonly ProviderAccountSource[],
   request: ProviderScanRequest,
-  providedReads?: readonly SourceRead[]
+  providedReads: readonly SourceRead[]
 ): Promise<ProviderScanResult> {
   const reasons=validateScanRequest(sources,request);
   const count=request.candleCount??120;
   const maxCandleAge=request.maxCandleAgeMs??300_000;
   if(reasons.length)return {status:"NO_TRADE",instrument:request.instrument,providerConsensusSafe:false,providerCount:0,independentGroups:0,rejectedProviders:[],opportunities:[],reasons};
 
-  const reads:SourceRead[]=providedReads ? [...providedReads] : await readProviderSnapshots(sources,request,count);
+  const reads:SourceRead[]=[...providedReads];
   const good=reads.filter((x):x is SourceRead&{quote:NonNullable<SourceRead["quote"]>;candles:ProviderCandle[]}=>!!x.quote&&!!x.candles);
   const rejected=reads.filter(x=>x.error).map(x=>({providerId:x.source.provider.providerId,reason:x.error!}));
   const assessment=assessQuoteConsensus(good.map(x=>x.quote),request.instrument,request.now,request.quotePolicy??DEFAULT_QUOTE_POLICY);
@@ -111,6 +111,20 @@ export async function scanAcrossProviders(
     instrument:request.instrument,providerConsensusSafe:assessment.safe,consensusMid:assessment.consensusMid,
     providerCount:good.length,independentGroups:assessment.independentGroups,rejectedProviders:rejected,opportunities,reasons
   };
+}
+
+
+export async function scanAcrossProviders(
+  sources: readonly ProviderAccountSource[],
+  request: ProviderScanRequest
+): Promise<ProviderScanResult> {
+  const validationErrors = validateScanRequest(sources, request);
+  if (validationErrors.length) {
+    return { status:"NO_TRADE", instrument:request.instrument, providerConsensusSafe:false,
+      providerCount:0, independentGroups:0, rejectedProviders:[], opportunities:[], reasons:validationErrors };
+  }
+  const reads = await readProviderSnapshots(sources, request, request.candleCount ?? 120);
+  return scanProviderReads(sources, request, reads);
 }
 
 
@@ -163,7 +177,7 @@ export async function evaluateAcrossProviders(
       rejectedProviders:[], reasons:validationErrors };
   }
   const reads = await readProviderSnapshots(sources, request, request.candleCount ?? 120);
-  const scan = await scanAcrossProviders(sources, request, reads);
+  const scan = await scanProviderReads(sources, request, reads);
   if (scan.status !== "SCANNED" || !scan.providerConsensusSafe) {
     return {
       status: "NO_TRADE", instrument: request.instrument,
