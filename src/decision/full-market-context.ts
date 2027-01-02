@@ -46,7 +46,7 @@ export function decideWithFullMarketContext(input: FullMarketContextInput): Full
     ? assessMarketDriverIntelligence(input.decision.marketDriverEvidence, input.decision.marketDriverPolicy)
     : { status: "BLOCK" as const, symbol: "", assetClass: "FOREX" as const, horizon: "INTRADAY" as const, regimeId: "", contributions: [], netEstimatedImpactBps: null, grossEstimatedImpactBps: null, disagreementRatio: null, confidence: 0, findings: [{ code: "DRIVER_MISSING", severity: "BLOCK" as const, message: "Market-driver evidence and policy are required" }], isCausalProof: false as const, isTradeSignal: false as const, orderAuthorised: false as const };
 
-  if (!input || !input.decision || !input.portfolio || !Array.isArray(input.bars)) {
+  if (!input || !input.decision || !input.decision.snapshot || typeof input.decision.snapshot.symbol !== "string" || !input.portfolio || !Array.isArray(input.bars) || !input.regimePolicy || !input.microstructure || !input.microstructurePolicy) {
     return blocked(["Complete decision, portfolio and chronological market context are required"], emptyRegime, emptyStructure, emptyMicro, emptyDriver);
   }
 
