@@ -2,8 +2,10 @@ import { OandaApiError, OandaReadOnlyClient } from "../execution/oanda-readonly-
 import { OandaMarketDataProvider, type OandaGranularity, type ProviderCandle } from "../market/oanda-market-data-provider.ts";
 import { scanOpportunity } from "../market/opportunity-scanner.ts";
 import { EcbDataApiError, EcbStatisticalDataProvider } from "../market/ecb-statistical-data-provider.ts";
+import { CTraderDemoReadOnlyClient, CTraderOpenApiError } from "../execution/ctrader-demo-readonly-client.ts";
+import { validateCTraderDemoAccountId } from "../execution/ctrader-openapi-json.ts";
 
-interface Env { SENTINEL_API_ACCESS_TOKEN: string; OANDA_API_TOKEN?: string; OANDA_ACCOUNT_ID?: string; OANDA_ENVIRONMENT?: "LIVE_READ_ONLY"; }
+interface Env { SENTINEL_API_ACCESS_TOKEN: string; OANDA_API_TOKEN?: string; OANDA_ACCOUNT_ID?: string; OANDA_ENVIRONMENT?: "LIVE_READ_ONLY"; CTRADER_CLIENT_ID?:string; CTRADER_CLIENT_SECRET?:string; CTRADER_ACCESS_TOKEN?:string; CTRADER_DEMO_ACCOUNT_ID?:string; }
 type JsonRecord = Record<string, unknown>;
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const record=(v:unknown):v is JsonRecord=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -31,12 +33,37 @@ export default {
   if(url.pathname==="/health"){
    const configured=!!env?.SENTINEL_API_ACCESS_TOKEN&&env.SENTINEL_API_ACCESS_TOKEN.length>=32;
    const oandaConfigured=!!env?.OANDA_API_TOKEN&&env.OANDA_API_TOKEN.length>=16&&!!env?.OANDA_ACCOUNT_ID&&/^[A-Za-z0-9_-]{3,128}$/.test(env.OANDA_ACCOUNT_ID)&&env?.OANDA_ENVIRONMENT==="LIVE_READ_ONLY";
-   return json({status:configured?"ok":"degraded",service:"sentinel-market-cloud",providers:{biquote:"PUBLIC_INDICATIVE_RESEARCH",oanda:oandaConfigured?"CONFIGURED_LIVE_READ_ONLY":"NOT_CONFIGURED"},authenticationRequired:true,tradingEnabled:false},configured?200:503);
+   const ctraderConfigured=!!env?.CTRADER_CLIENT_ID&&!!env?.CTRADER_CLIENT_SECRET&&!!env?.CTRADER_ACCESS_TOKEN&&!!env?.CTRADER_DEMO_ACCOUNT_ID&&validateCTraderDemoAccountId(env.CTRADER_DEMO_ACCOUNT_ID);
+   return json({status:configured?"ok":"degraded",service:"sentinel-market-cloud",providers:{biquote:"PUBLIC_INDICATIVE_RESEARCH",oanda:oandaConfigured?"CONFIGURED_LIVE_READ_ONLY":"NOT_CONFIGURED",ctrader:ctraderConfigured?"CONFIGURED_DEMO_READ_ONLY":"NOT_CONFIGURED"},authenticationRequired:true,tradingEnabled:false},configured?200:503);
   }
   if(!env?.SENTINEL_API_ACCESS_TOKEN||env.SENTINEL_API_ACCESS_TOKEN.length<32)return json({error:"service_not_configured"},503);
   const authorization=request.headers.get("authorization")??"";
   const supplied=authorization.startsWith("Bearer ")?authorization.slice(7):"";
   if(!supplied||!constantTimeEqual(supplied,env.SENTINEL_API_ACCESS_TOKEN))return json({error:"unauthorized"},401);
+  if(url.pathname==="/market/ctrader/demo/quote"){
+   const symbol=(url.searchParams.get("symbol")??"").toUpperCase();
+   if(!/^[A-Z0-9._-]{3,32}$/.test(symbol))return json({error:"invalid_ctrader_symbol"},400);
+   if(!env.CTRADER_CLIENT_ID||!env.CTRADER_CLIENT_SECRET||!env.CTRADER_ACCESS_TOKEN||!env.CTRADER_DEMO_ACCOUNT_ID||!validateCTraderDemoAccountId(env.CTRADER_DEMO_ACCOUNT_ID))
+    return json({error:"ctrader_demo_read_only_not_configured",executionEligible:false},503);
+   const client=new CTraderDemoReadOnlyClient({clientId:env.CTRADER_CLIENT_ID,clientSecret:env.CTRADER_CLIENT_SECRET,accessToken:env.CTRADER_ACCESS_TOKEN,accountId:env.CTRADER_DEMO_ACCOUNT_ID,timeoutMs:8000});
+   try{
+    const snapshot=await client.connectAndReconcile();
+    const catalogue=await client.listSymbols();
+    const match=catalogue.find(item=>item.symbolName.toUpperCase()===symbol&&item.enabled);
+    if(!match)return json({error:"ctrader_symbol_unavailable_or_disabled",symbol,executionEligible:false},404);
+    const quote=await client.readFreshSpotQuote(match.symbolId,5000);
+    if(quote.bid===undefined||quote.ask===undefined||quote.ask<quote.bid)return json({error:"ctrader_quote_missing_two_sided_market",executionEligible:false},502);
+    const quoteAgeMs=Date.now()-quote.timestamp;
+    if(quoteAgeMs< -500||quoteAgeMs>5000)return json({error:"ctrader_quote_stale_or_future",quoteAgeMs,executionEligible:false},502);
+    return json({status:"DEMO_READ_ONLY_FRESH_QUOTE",providerId:"ctrader",accountId:snapshot.accountId,environment:"DEMO",permissionScope:snapshot.permissionScope,symbol,symbolId:match.symbolId,bid:quote.bid,ask:quote.ask,mid:(quote.bid+quote.ask)/2,spread:quote.ask-quote.bid,eventAt:quote.timestamp,receivedAt:quote.receivedAt,quoteAgeMs,priceType:"CTRADER_DEMO_BROKER_SPOT",executionEligible:false,orderSubmissionAvailable:false,session:"ON_DEMAND_CLOSED_AFTER_RESPONSE"});
+   }catch(error){
+    if(error instanceof CTraderOpenApiError){
+     const status=error.category==="AUTHENTICATION"?401:error.category==="ACCOUNT_MISMATCH"?403:error.category==="CONFIGURATION"?503:error.category==="TIMEOUT"?504:error.category==="INVALID_RESPONSE"||error.category==="PROVIDER"?502:503;
+     return json({error:error.category,message:error.message,executionEligible:false},status);
+    }
+    return json({error:"ctrader_demo_quote_unavailable",executionEligible:false},503);
+   }finally{client.close();}
+  }
   if(url.pathname==="/market/oanda/account-state"){
    if(!env.OANDA_API_TOKEN||env.OANDA_API_TOKEN.length<16||!env.OANDA_ACCOUNT_ID||!/^[A-Za-z0-9_-]{3,128}$/.test(env.OANDA_ACCOUNT_ID)||env.OANDA_ENVIRONMENT!=="LIVE_READ_ONLY")return json({error:"oanda_live_read_only_not_configured"},503);
    try{
