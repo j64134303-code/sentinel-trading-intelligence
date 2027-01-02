@@ -102,11 +102,12 @@ export class CTraderDemoReadOnlyClient {
    this.#assertNoProviderError(app,"cTrader application authentication failed");
    const list=await this.#request(CTRADER_OPEN_API_PAYLOAD.GET_ACCOUNT_LIST_BY_ACCESS_TOKEN_REQ,CTRADER_OPEN_API_PAYLOAD.GET_ACCOUNT_LIST_BY_ACCESS_TOKEN_RES,{accessToken:this.#accessToken});
    this.#assertNoProviderError(list,"cTrader account discovery failed");
+   if(list.payload.permissionScope!=="SCOPE_VIEW")throw new CTraderOpenApiError("AUTHENTICATION","Sentinel requires accounts-only cTrader OAuth permission");
    const granted=list.payload.ctidTraderAccount;
    if(!Array.isArray(granted))throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader granted-account list is malformed");
    const matched=granted.find(x=>isRecord(x)&&accountId(x.ctidTraderAccountId)===this.#accountId);
    if(!matched)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","Configured cTrader account is not in the OAuth-granted account list");
-   if(isRecord(matched)&&matched.isLive===true)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","Live cTrader accounts are forbidden by this demo-only connector");
+   if(!isRecord(matched)||matched.isLive!==false)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","Only explicitly identified cTrader demo accounts are permitted");
    const auth=await this.#request(CTRADER_OPEN_API_PAYLOAD.ACCOUNT_AUTH_REQ,CTRADER_OPEN_API_PAYLOAD.ACCOUNT_AUTH_RES,{ctidTraderAccountId:Number(this.#accountId),accessToken:this.#accessToken});
    this.#assertNoProviderError(auth,"cTrader account authentication failed");
    if(accountId(auth.payload.ctidTraderAccountId)!==this.#accountId)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","cTrader authenticated a different account");
