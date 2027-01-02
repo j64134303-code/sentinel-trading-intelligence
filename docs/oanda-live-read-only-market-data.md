@@ -5,6 +5,7 @@ The Cloudflare Worker exposes authenticated GET-only endpoints backed by the off
 - `GET /market/oanda/quote?instrument=EUR_USD`
 - `GET /market/oanda/candles?instrument=EUR_USD&granularity=M5&count=120`
 - `GET /market/oanda/scan?instrument=EUR_USD&granularity=M5&count=120`
+- `GET /market/oanda/account-summary`
 
 Both require the Sentinel Worker bearer token. The provider additionally requires three Cloudflare Worker secrets, installed by the deployment workflow from GitHub Actions secrets:
 
@@ -23,3 +24,10 @@ Add the three secrets above in the repository's GitHub Actions secrets settings,
 After deployment, verify `/health` for `providers.oanda=CONFIGURED_LIVE_READ_ONLY`, then call the protected quote and candle endpoints with the existing Sentinel bearer token. A configured status is not proof of successful provider authentication; the quote and candle requests must succeed against OANDA before the source is considered operational.
 
 This connection is a real live read-only market-data integration. It is not a trading integration, and it does not enable live orders.
+
+
+## Live account state for trade risk checks
+
+The protected `GET /market/oanda/account-summary` endpoint uses the same OANDA live read-only credential and account ID to retrieve the official account summary. It returns account currency, balance, NAV/equity, available and used margin, and broker-reported counts for open trades, positions and pending orders. It never submits or changes an order.
+
+This is an input to a future trade-risk workflow, not permission to size or place a trade. A real risk calculation must also reconcile full positions and pending orders, account-currency conversion, instrument contract specifications, current spread/slippage/fees, existing strategy-specific exposure and portfolio limits. The endpoint deliberately sets `useForSizing:false` so callers cannot mistake a summary-only response for a fully reconciled account state. A discrepancy or unavailable snapshot must halt new exposure.
