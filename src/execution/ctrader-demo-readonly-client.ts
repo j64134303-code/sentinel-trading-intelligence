@@ -1,0 +1,133 @@
+import {randomUUID} from "node:crypto";
+import {CTRADER_DEMO_JSON_ENDPOINT,CTRADER_OPEN_API_PAYLOAD,createCTraderJsonEnvelope,parseCTraderJsonEnvelope,type CTraderJsonEnvelope,validateCTraderDemoAccountId} from "./ctrader-openapi-json.ts";
+
+export interface CTraderSocketEvent {data?:unknown;error?:unknown;reason?:unknown;code?:number;}
+export interface CTraderSocket {
+ readonly readyState:number;
+ send(data:string):void;
+ close(code?:number,reason?:string):void;
+ addEventListener(type:"open"|"message"|"error"|"close",listener:(event:CTraderSocketEvent)=>void):void;
+ removeEventListener?(type:"open"|"message"|"error"|"close",listener:(event:CTraderSocketEvent)=>void):void;
+}
+export type CTraderSocketFactory=(url:string)=>CTraderSocket;
+export interface CTraderOAuthTokens {accessToken:string;refreshToken:string;expiresIn:number;}
+export interface CTraderGrantedAccount {ctidTraderAccountId:string;isLive?:boolean;traderLogin?:string;brokerTitle?:string;accountType?:string;}
+export interface CTraderReadOnlySnapshot {
+ brokerId:"ctrader";
+ accountId:string;
+ environment:"DEMO";
+ authenticated:true;
+ permissionScope:"SCOPE_VIEW"|"SCOPE_TRADE"|"UNKNOWN";
+ trader:Record<string,unknown>;
+ positions:Record<string,unknown>[];
+ pendingOrders:Record<string,unknown>[];
+ observedAt:number;
+}
+export class CTraderOpenApiError extends Error {
+ readonly category:"CONFIGURATION"|"AUTHENTICATION"|"ACCOUNT_MISMATCH"|"TIMEOUT"|"TRANSPORT"|"PROVIDER"|"INVALID_RESPONSE";
+ constructor(category:CTraderOpenApiError["category"],message:string){super(message);this.name="CTraderOpenApiError";this.category=category;}
+}
+const isRecord=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
+const nonEmpty=(v:unknown):v is string=>typeof v==="string"&&v.trim().length>0;
+const accountId=(v:unknown):string|null=>{if(typeof v==="string"&&validateCTraderDemoAccountId(v))return v;if(typeof v==="number"&&Number.isSafeInteger(v)&&v>0)return String(v);return null;};
+
+/** Exchanges an OAuth authorization/refresh code server-side. Never return or log secrets. */
+export async function exchangeCTraderOAuthToken(input:{clientId:string;clientSecret:string;grantType:"authorization_code"|"refresh_token";code?:string;refreshToken?:string;redirectUri?:string;fetchImpl?:typeof fetch}):Promise<CTraderOAuthTokens>{
+ if(!nonEmpty(input.clientId)||!nonEmpty(input.clientSecret))throw new CTraderOpenApiError("CONFIGURATION","cTrader application credentials are missing");
+ if(input.grantType==="authorization_code"&&(!nonEmpty(input.code)||!nonEmpty(input.redirectUri)))throw new CTraderOpenApiError("CONFIGURATION","Authorization code and registered redirect URI are required");
+ if(input.grantType==="refresh_token"&&!nonEmpty(input.refreshToken))throw new CTraderOpenApiError("CONFIGURATION","Refresh token is required");
+ const url=new URL("https://openapi.ctrader.com/apps/token");
+ url.searchParams.set("grant_type",input.grantType);url.searchParams.set("client_id",input.clientId);url.searchParams.set("client_secret",input.clientSecret);
+ if(input.grantType==="authorization_code"){url.searchParams.set("code",input.code!);url.searchParams.set("redirect_uri",input.redirectUri!);}
+ else url.searchParams.set("refresh_token",input.refreshToken!);
+ let response:Response;
+ try{response=await (input.fetchImpl??fetch)(url,{method:"GET",headers:{Accept:"application/json"},signal:AbortSignal.timeout(10000)});}
+ catch{throw new CTraderOpenApiError("TRANSPORT","cTrader OAuth token service could not be reached");}
+ if(!response.ok)throw new CTraderOpenApiError(response.status===401||response.status===403?"AUTHENTICATION":"PROVIDER","cTrader OAuth token exchange was rejected");
+ let body:unknown;try{body=await response.json();}catch{throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader OAuth response was not valid JSON");}
+ if(!isRecord(body)||!nonEmpty(body.accessToken)||!nonEmpty(body.refreshToken)||!Number.isSafeInteger(body.expiresIn)||Number(body.expiresIn)<=0)
+  throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader OAuth response is missing valid token fields");
+ return {accessToken:body.accessToken,refreshToken:body.refreshToken,expiresIn:Number(body.expiresIn)};
+}
+
+/**
+ * Demo-only authenticated cTrader read connector. No order-submission methods exist.
+ * Use an approved Spotware app, an account token with accounts scope, and server-side secrets.
+ */
+export class CTraderDemoReadOnlyClient {
+ readonly #clientId:string;readonly #clientSecret:string;readonly #accessToken:string;readonly #accountId:string;
+ readonly #socketFactory:CTraderSocketFactory;readonly #timeoutMs:number;readonly #now:()=>number;
+ #socket:CTraderSocket|null=null;#messageListener:((e:CTraderSocketEvent)=>void)|null=null;#errorListener:((e:CTraderSocketEvent)=>void)|null=null;#closeListener:((e:CTraderSocketEvent)=>void)|null=null;
+ #pending=new Map<string,{resolve:(v:CTraderJsonEnvelope)=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>}>();
+ constructor(options:{clientId:string;clientSecret:string;accessToken:string;accountId:string;socketFactory?:CTraderSocketFactory;timeoutMs?:number;now?:()=>number}){
+  if(!nonEmpty(options.clientId)||!nonEmpty(options.clientSecret)||!nonEmpty(options.accessToken))throw new CTraderOpenApiError("CONFIGURATION","cTrader application and account credentials are required");
+  if(!validateCTraderDemoAccountId(options.accountId))throw new CTraderOpenApiError("CONFIGURATION","cTrader demo account ID is invalid or exceeds safe integer precision");
+  this.#clientId=options.clientId;this.#clientSecret=options.clientSecret;this.#accessToken=options.accessToken;this.#accountId=options.accountId;
+  this.#socketFactory=options.socketFactory??((url)=>new WebSocket(url) as unknown as CTraderSocket);
+  this.#timeoutMs=options.timeoutMs??10000;this.#now=options.now??Date.now;
+  if(!Number.isSafeInteger(this.#timeoutMs)||this.#timeoutMs<500||this.#timeoutMs>30000)throw new TypeError("cTrader request timeout must be 500–30000ms");
+ }
+ async connectAndReconcile():Promise<CTraderReadOnlySnapshot>{
+  if(this.#socket)throw new CTraderOpenApiError("TRANSPORT","cTrader client is already connected");
+  const socket=this.#socketFactory(CTRADER_DEMO_JSON_ENDPOINT);this.#socket=socket;
+  try{
+   await this.#waitOpen(socket);
+   const app=await this.#request(CTRADER_OPEN_API_PAYLOAD.APPLICATION_AUTH_REQ,CTRADER_OPEN_API_PAYLOAD.APPLICATION_AUTH_RES,{clientId:this.#clientId,clientSecret:this.#clientSecret});
+   this.#assertNoProviderError(app,"cTrader application authentication failed");
+   const list=await this.#request(CTRADER_OPEN_API_PAYLOAD.GET_ACCOUNT_LIST_BY_ACCESS_TOKEN_REQ,CTRADER_OPEN_API_PAYLOAD.GET_ACCOUNT_LIST_BY_ACCESS_TOKEN_RES,{accessToken:this.#accessToken});
+   this.#assertNoProviderError(list,"cTrader account discovery failed");
+   const granted=list.payload.ctidTraderAccount;
+   if(!Array.isArray(granted))throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader granted-account list is malformed");
+   const matched=granted.find(x=>isRecord(x)&&accountId(x.ctidTraderAccountId)===this.#accountId);
+   if(!matched)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","Configured cTrader account is not in the OAuth-granted account list");
+   if(isRecord(matched)&&matched.isLive===true)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","Live cTrader accounts are forbidden by this demo-only connector");
+   const auth=await this.#request(CTRADER_OPEN_API_PAYLOAD.ACCOUNT_AUTH_REQ,CTRADER_OPEN_API_PAYLOAD.ACCOUNT_AUTH_RES,{ctidTraderAccountId:this.#accountId,accessToken:this.#accessToken});
+   this.#assertNoProviderError(auth,"cTrader account authentication failed");
+   if(accountId(auth.payload.ctidTraderAccountId)!==this.#accountId)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","cTrader authenticated a different account");
+   const traderRes=await this.#request(CTRADER_OPEN_API_PAYLOAD.TRADER_REQ,CTRADER_OPEN_API_PAYLOAD.TRADER_RES,{ctidTraderAccountId:this.#accountId});
+   this.#assertNoProviderError(traderRes,"cTrader trader snapshot failed");
+   if(accountId(traderRes.payload.ctidTraderAccountId)!==this.#accountId||!isRecord(traderRes.payload.trader))throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader trader snapshot identity or body is invalid");
+   const reconciliation=await this.#request(CTRADER_OPEN_API_PAYLOAD.RECONCILE_REQ,CTRADER_OPEN_API_PAYLOAD.RECONCILE_RES,{ctidTraderAccountId:this.#accountId,returnProtectionOrders:true});
+   this.#assertNoProviderError(reconciliation,"cTrader account reconciliation failed");
+   if(accountId(reconciliation.payload.ctidTraderAccountId)!==this.#accountId)throw new CTraderOpenApiError("ACCOUNT_MISMATCH","cTrader reconciliation returned a different account");
+   const positions=reconciliation.payload.position??[],orders=reconciliation.payload.order??[];
+   if(!Array.isArray(positions)||!positions.every(isRecord)||!Array.isArray(orders)||!orders.every(isRecord))throw new CTraderOpenApiError("INVALID_RESPONSE","cTrader reconciliation contains malformed positions or orders");
+   const scope=list.payload.permissionScope;
+   return {brokerId:"ctrader",accountId:this.#accountId,environment:"DEMO",authenticated:true,permissionScope:scope==="SCOPE_VIEW"||scope==="SCOPE_TRADE"?scope:"UNKNOWN",trader:traderRes.payload.trader,positions, pendingOrders:orders,observedAt:this.#now()};
+  }catch(error){this.close();if(error instanceof CTraderOpenApiError)throw error;throw new CTraderOpenApiError("TRANSPORT","cTrader connection or reconciliation failed");}
+ }
+ close():void{
+  const socket=this.#socket;this.#socket=null;
+  if(socket&&this.#messageListener)socket.removeEventListener?.("message",this.#messageListener);
+  if(socket&&this.#errorListener)socket.removeEventListener?.("error",this.#errorListener);
+  if(socket&&this.#closeListener)socket.removeEventListener?.("close",this.#closeListener);
+  for(const p of this.#pending.values()){clearTimeout(p.timer);p.reject(new CTraderOpenApiError("TRANSPORT","cTrader connection closed"));}
+  this.#pending.clear();try{socket?.close(1000,"Sentinel read-only session complete");}catch{}
+ }
+ #waitOpen(socket:CTraderSocket):Promise<void>{
+  return new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(new CTraderOpenApiError("TIMEOUT","cTrader WebSocket connection timed out")),this.#timeoutMs);
+   const onOpen=()=>{clearTimeout(timer);socket.removeEventListener?.("open",onOpen);this.#installListeners(socket);resolve();};
+   const onError=()=>{clearTimeout(timer);socket.removeEventListener?.("open",onOpen);reject(new CTraderOpenApiError("TRANSPORT","cTrader WebSocket connection failed"));};
+   socket.addEventListener("open",onOpen);socket.addEventListener("error",onError);
+  });
+ }
+ #installListeners(socket:CTraderSocket):void{
+  this.#messageListener=(event)=>{const raw=event.data;if(typeof raw!=="string")return;const message=parseCTraderJsonEnvelope(raw);if(!message)return;const pending=this.#pending.get(message.clientMsgId);if(!pending)return;clearTimeout(pending.timer);this.#pending.delete(message.clientMsgId);pending.resolve(message);};
+  this.#errorListener=()=>this.#failPending(new CTraderOpenApiError("TRANSPORT","cTrader WebSocket reported a transport error"));
+  this.#closeListener=()=>this.#failPending(new CTraderOpenApiError("TRANSPORT","cTrader WebSocket closed unexpectedly"));
+  socket.addEventListener("message",this.#messageListener);socket.addEventListener("error",this.#errorListener);socket.addEventListener("close",this.#closeListener);
+ }
+ #failPending(error:Error):void{for(const p of this.#pending.values()){clearTimeout(p.timer);p.reject(error);}this.#pending.clear();}
+ #request(payloadType:number,expectedType:number,payload:Record<string,unknown>):Promise<CTraderJsonEnvelope>{
+  const socket=this.#socket;if(!socket||socket.readyState!==1)return Promise.reject(new CTraderOpenApiError("TRANSPORT","cTrader WebSocket is not open"));
+  const id=randomUUID().replace(/-/g,"");
+  const envelope=createCTraderJsonEnvelope(payloadType,payload,id);
+  return new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>{this.#pending.delete(id);reject(new CTraderOpenApiError("TIMEOUT","cTrader request timed out"));},this.#timeoutMs);
+   this.#pending.set(id,{resolve:(message)=>{if(message.payloadType===CTRADER_OPEN_API_PAYLOAD.ERROR_RES){reject(new CTraderOpenApiError("PROVIDER","cTrader returned a provider error"));return;}if(message.payloadType!==expectedType){reject(new CTraderOpenApiError("INVALID_RESPONSE","cTrader returned an unexpected response type"));return;}resolve(message);},reject,timer});
+   try{socket.send(JSON.stringify(envelope));}catch{clearTimeout(timer);this.#pending.delete(id);reject(new CTraderOpenApiError("TRANSPORT","Could not send cTrader request"));}
+  });
+ }
+ #assertNoProviderError(message:CTraderJsonEnvelope,_label:string):void{if(message.payloadType===CTRADER_OPEN_API_PAYLOAD.ERROR_RES)throw new CTraderOpenApiError("PROVIDER","cTrader rejected an authenticated read request");}
+}
