@@ -247,18 +247,19 @@ test("cTrader OAuth start returns accounts-only authorization URL with one-time 
 });
 
 test("cTrader OAuth callback is state-gated and does not require exposing Sentinel bearer token",async()=>{
- let callbackBody:Record<string,unknown>|null=null;
+ const callbackBodies:Record<string,unknown>[]=[];
  const tokenVault={idFromName:(name:string)=>name,get:()=>({fetch:async(request:Request)=>{
   assert.equal(new URL(request.url).pathname,"/authorize/callback");
-  callbackBody=await request.json() as Record<string,unknown>;
+  callbackBodies.push(await request.json() as Record<string,unknown>);
   return new Response(JSON.stringify({connected:true,expiresAt:123456}),{status:200,headers:{"content-type":"application/json"}});
  }})};
  const configured={...env,CTRADER_CLIENT_ID:"app-id",CTRADER_CLIENT_SECRET:"app-secret",CTRADER_REDIRECT_URI:"https://sentinel.test/market/ctrader/oauth/callback",CTRADER_DEMO_ACCOUNT_ID:"1234567890123",CTRADER_TOKEN_VAULT:tokenVault};
  const response=await worker.fetch(new Request("https://sentinel.test/market/ctrader/oauth/callback?code=temporary-code&state="+ "b".repeat(64)),configured);
  const body=await response.json() as Record<string,unknown>;
  assert.equal(response.status,200);assert.equal(body.connected,true);assert.equal(body.tradingEnabled,false);
- assert.equal(callbackBody?.code,"temporary-code");assert.equal(callbackBody?.state,"b".repeat(64));
- assert.equal(callbackBody?.clientSecret,"app-secret");
+ const callbackBody=callbackBodies[0]!;
+ assert.equal(callbackBody.code,"temporary-code");assert.equal(callbackBody.state,"b".repeat(64));
+ assert.equal(callbackBody.clientSecret,"app-secret");
 });
 
 test("cTrader OAuth callback rejects wrong redirect origin and missing state",async()=>{
