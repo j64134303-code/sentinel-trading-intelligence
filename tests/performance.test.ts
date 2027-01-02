@@ -39,3 +39,8 @@ test("flat or zero-trade histories never invent Sharpe or Sortino",()=>{
  const r=assessStrategyPerformance({initialEquity:1000,trades:[],policy});
  assert.equal(r.status,"INCONCLUSIVE");assert.equal(r.sharpePerTrade,null);assert.equal(r.sortinoPerTrade,null);
 });
+
+test("labels trade-close drawdown as distinct from intratrade floating drawdown",()=>{
+ const r=assessStrategyPerformance({initialEquity:1000,trades,policy});
+ assert.ok(r.limitations.some(x=>x.includes("does not capture intratrade floating losses")));
+});
