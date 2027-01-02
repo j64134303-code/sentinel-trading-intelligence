@@ -105,11 +105,11 @@ export function assessForecastAccuracy(e: ForecastAccuracyEvidence, p: ForecastA
     if (!s || typeof s.id !== "string" || !s.id.trim() || ids.has(s.id) || typeof s.symbol !== "string" || s.symbol.trim().toUpperCase() !== e.symbol.trim().toUpperCase() ||
         s.assetClass !== e.assetClass || s.horizonSeconds !== e.horizonSeconds || s.modelVersion !== e.modelVersion ||
         s.evaluationSetId !== e.evaluationSetId || typeof s.regimeId !== "string" || !s.regimeId.trim() || !finite(s.forecastAt) || !finite(s.outcomeAt) || s.forecastAt <= e.trainingDataCutoffAt ||
-        s.forecastAt < previousForecastAt || s.outcomeAt <= s.forecastAt || s.outcomeAt > e.now || !outcomes.includes(s.actual) ||
+        s.forecastAt < previousForecastAt || s.outcomeAt - s.forecastAt < e.horizonSeconds * 1000 || s.outcomeAt > e.now || !outcomes.includes(s.actual) ||
         !["UP", "DOWN", "FLAT", "ABSTAIN"].includes(s.decision) || !s.probabilities ||
         ![s.probabilities.up, s.probabilities.down, s.probabilities.flat].every(x => finite(x) && x >= 0 && x <= 1) ||
         Math.abs(s.probabilities.up + s.probabilities.down + s.probabilities.flat - 1) > 1e-8 ||
-        !finite(s.actualNetBps)) return empty(e, "REJECTED", "A sample has mismatched identity, duplicate ID, look-ahead, incomplete outcome, invalid probabilities or missing net-cost outcome");
+        !finite(s.actualNetBps)) return empty(e, "REJECTED", "A sample has mismatched identity, duplicate ID, look-ahead, outcome before declared horizon maturity, invalid probabilities or missing net-cost outcome");
     const actual = s.actual as ForecastOutcome;
     ids.add(s.id); previousForecastAt = s.forecastAt; classTotals[actual]++;
     const regime = regimes.get(s.regimeId) ?? { total: 0, predicted: 0, correct: 0, net: 0 };
