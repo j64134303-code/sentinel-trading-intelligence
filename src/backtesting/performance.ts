@@ -62,6 +62,7 @@ export function assessStrategyPerformance(input: StrategyPerformanceInput): Stra
   const reasons:string[]=[];
   const limitations=[
     "Trade-level Sharpe and Sortino are not annualized and are not directly comparable across different holding periods.",
+    "Maximum drawdown here is calculated from sequential closed-trade equity only; it does not capture intratrade floating losses. Use the candle-level backtest drawdown or reconciled account-equity series for that.",
     "No confidence interval is provided for expectancy, profit factor or drawdown.",
     "Results inherit the quality of fills, fees, funding, borrow, financing, taxes and market data in the source trades.",
     "A benchmark comparison is valid only when benchmark and strategy use the same evaluation window, currency and cash-flow convention.",
