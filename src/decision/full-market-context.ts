@@ -58,7 +58,7 @@ export function decideWithFullMarketContext(input: FullMarketContextInput): Full
     : emptyDriver;
   const reasons: string[] = [];
 
-  if (input.regimePolicy.system !== input.expectedSystem || input.regimePolicy.timeframe !== input.expectedTimeframe || !input.expectedTimeframe.trim()) {
+  if (input.regimePolicy.system !== input.expectedSystem || input.regimePolicy.timeframe !== input.expectedTimeframe || typeof input.expectedTimeframe !== "string" || !input.expectedTimeframe.trim()) {
     reasons.push("Regime policy is not bound to the expected trading system and timeframe");
   }
   if (!regime.ready || regime.regime === "UNKNOWN" || regime.regime === "TRANSITIONAL") {
