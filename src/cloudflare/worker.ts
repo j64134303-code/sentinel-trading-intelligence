@@ -8,7 +8,7 @@ export { CTraderTokenVault } from "../execution/ctrader-token-vault.ts";
 
 interface CTraderVaultStub { fetch(request:Request):Promise<Response>; }
 interface CTraderVaultNamespace { idFromName(name:string):unknown; get(id:unknown):CTraderVaultStub; }
-interface Env { SENTINEL_API_ACCESS_TOKEN: string; OANDA_API_TOKEN?: string; OANDA_ACCOUNT_ID?: string; OANDA_ENVIRONMENT?: "LIVE_READ_ONLY"; CTRADER_CLIENT_ID?:string; CTRADER_CLIENT_SECRET?:string; CTRADER_REFRESH_TOKEN?:string; CTRADER_DEMO_ACCOUNT_ID?:string; CTRADER_TOKEN_VAULT?:CTraderVaultNamespace; }
+interface Env { SENTINEL_API_ACCESS_TOKEN: string; OANDA_API_TOKEN?: string; OANDA_ACCOUNT_ID?: string; OANDA_ENVIRONMENT?: "LIVE_READ_ONLY"; CTRADER_CLIENT_ID?:string; CTRADER_CLIENT_SECRET?:string; CTRADER_REDIRECT_URI?:string; CTRADER_DEMO_ACCOUNT_ID?:string; CTRADER_TOKEN_VAULT?:CTraderVaultNamespace; }
 type JsonRecord = Record<string, unknown>;
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const record=(v:unknown):v is JsonRecord=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -36,23 +36,60 @@ export default {
   if(url.pathname==="/health"){
    const configured=!!env?.SENTINEL_API_ACCESS_TOKEN&&env.SENTINEL_API_ACCESS_TOKEN.length>=32;
    const oandaConfigured=!!env?.OANDA_API_TOKEN&&env.OANDA_API_TOKEN.length>=16&&!!env?.OANDA_ACCOUNT_ID&&/^[A-Za-z0-9_-]{3,128}$/.test(env.OANDA_ACCOUNT_ID)&&env?.OANDA_ENVIRONMENT==="LIVE_READ_ONLY";
-   const ctraderConfigured=!!env?.CTRADER_CLIENT_ID&&!!env?.CTRADER_CLIENT_SECRET&&!!env?.CTRADER_REFRESH_TOKEN&&!!env?.CTRADER_DEMO_ACCOUNT_ID&&!!env?.CTRADER_TOKEN_VAULT&&validateCTraderDemoAccountId(env.CTRADER_DEMO_ACCOUNT_ID);
+   const ctraderConfigured=!!env?.CTRADER_CLIENT_ID&&!!env?.CTRADER_CLIENT_SECRET&&!!env?.CTRADER_REDIRECT_URI&&!!env?.CTRADER_DEMO_ACCOUNT_ID&&!!env?.CTRADER_TOKEN_VAULT&&validateCTraderDemoAccountId(env.CTRADER_DEMO_ACCOUNT_ID);
    return json({status:configured?"ok":"degraded",service:"sentinel-market-cloud",providers:{biquote:"PUBLIC_INDICATIVE_RESEARCH",oanda:oandaConfigured?"CONFIGURED_LIVE_READ_ONLY":"NOT_CONFIGURED",ctrader:ctraderConfigured?"CONFIGURED_DEMO_READ_ONLY":"NOT_CONFIGURED"},authenticationRequired:true,tradingEnabled:false},configured?200:503);
   }
   if(!env?.SENTINEL_API_ACCESS_TOKEN||env.SENTINEL_API_ACCESS_TOKEN.length<32)return json({error:"service_not_configured"},503);
+  // OAuth callback is intentionally unauthenticated at the HTTP layer; the
+  // one-time, ten-minute state value is validated and consumed by the token vault.
+  if(url.pathname==="/market/ctrader/oauth/callback"){
+   if(!env.CTRADER_CLIENT_ID||!env.CTRADER_CLIENT_SECRET||!env.CTRADER_REDIRECT_URI||!env.CTRADER_DEMO_ACCOUNT_ID||!env.CTRADER_TOKEN_VAULT||!validateCTraderDemoAccountId(env.CTRADER_DEMO_ACCOUNT_ID))
+    return json({error:"ctrader_oauth_not_configured"},503);
+   const expectedRedirect=env.CTRADER_REDIRECT_URI;
+   if(url.origin+url.pathname!==expectedRedirect)return json({error:"ctrader_redirect_uri_mismatch"},400);
+   if(url.searchParams.has("error"))return json({error:"ctrader_authorization_denied_or_failed"},400);
+   const code=url.searchParams.get("code")??"",state=url.searchParams.get("state")??"";
+   if(!code||!state||code.length>2048||state.length!==64)return json({error:"invalid_ctrader_oauth_callback"},400);
+   try{
+    const vault=env.CTRADER_TOKEN_VAULT.get(env.CTRADER_TOKEN_VAULT.idFromName(env.CTRADER_DEMO_ACCOUNT_ID));
+    const response=await vault.fetch(new Request("https://ctrader-token-vault.internal/authorize/callback",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({code,state,redirectUri:expectedRedirect,clientId:env.CTRADER_CLIENT_ID,clientSecret:env.CTRADER_CLIENT_SECRET})}));
+    if(!response.ok)return json({error:"ctrader_oauth_callback_rejected"},400);
+    const result=await response.json() as {connected?:unknown;expiresAt?:unknown};
+    if(result.connected!==true||typeof result.expiresAt!=="number")return json({error:"ctrader_oauth_callback_invalid_result"},503);
+    return json({status:"CTRADER_DEMO_OAUTH_CONNECTED",connected:true,scope:"accounts",tokenExpiresAt:result.expiresAt,accountIdConfigured:true,tradingEnabled:false,message:"cTrader authorization succeeded. Tokens are stored server-side; no token values are exposed."});
+   }catch{return json({error:"ctrader_oauth_callback_unavailable"},503);}
+  }
   const authorization=request.headers.get("authorization")??"";
   const supplied=authorization.startsWith("Bearer ")?authorization.slice(7):"";
   if(!supplied||!constantTimeEqual(supplied,env.SENTINEL_API_ACCESS_TOKEN))return json({error:"unauthorized"},401);
+  if(url.pathname==="/market/ctrader/oauth/start"){
+   if(!env.CTRADER_CLIENT_ID||!env.CTRADER_CLIENT_SECRET||!env.CTRADER_REDIRECT_URI||!env.CTRADER_DEMO_ACCOUNT_ID||!env.CTRADER_TOKEN_VAULT||!validateCTraderDemoAccountId(env.CTRADER_DEMO_ACCOUNT_ID))
+    return json({error:"ctrader_oauth_not_configured"},503);
+   try{
+    const vault=env.CTRADER_TOKEN_VAULT.get(env.CTRADER_TOKEN_VAULT.idFromName(env.CTRADER_DEMO_ACCOUNT_ID));
+    const stateResponse=await vault.fetch(new Request("https://ctrader-token-vault.internal/authorize/start",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({redirectUri:env.CTRADER_REDIRECT_URI})}));
+    if(!stateResponse.ok)return json({error:"ctrader_oauth_state_creation_failed"},503);
+    const stateBody=await stateResponse.json() as {state?:unknown};
+    if(typeof stateBody.state!=="string"||stateBody.state.length!==64)return json({error:"ctrader_oauth_state_invalid"},503);
+    const authorizationUrl=new URL("https://id.ctrader.com/my/settings/openapi/grantingaccess/");
+    authorizationUrl.searchParams.set("client_id",env.CTRADER_CLIENT_ID);
+    authorizationUrl.searchParams.set("redirect_uri",env.CTRADER_REDIRECT_URI);
+    authorizationUrl.searchParams.set("scope","accounts");
+    authorizationUrl.searchParams.set("product","web");
+    authorizationUrl.searchParams.set("state",stateBody.state);
+    return json({status:"CTRADER_OAUTH_AUTHORIZATION_REQUIRED",authorizationUrl:authorizationUrl.toString(),scope:"accounts",redirectUri:env.CTRADER_REDIRECT_URI,stateExpiresInSeconds:600,tradingEnabled:false,notice:"This grants view-only account access. It does not authorize trading."});
+   }catch{return json({error:"ctrader_oauth_start_unavailable"},503);}
+  }
   if(url.pathname==="/market/ctrader/demo/quote"){
    const symbol=(url.searchParams.get("symbol")??"").toUpperCase();
    if(!/^[A-Z0-9._-]{3,32}$/.test(symbol))return json({error:"invalid_ctrader_symbol"},400);
-   if(!env.CTRADER_CLIENT_ID||!env.CTRADER_CLIENT_SECRET||!env.CTRADER_REFRESH_TOKEN||!env.CTRADER_DEMO_ACCOUNT_ID||!env.CTRADER_TOKEN_VAULT||!validateCTraderDemoAccountId(env.CTRADER_DEMO_ACCOUNT_ID))
+   if(!env.CTRADER_CLIENT_ID||!env.CTRADER_CLIENT_SECRET||!env.CTRADER_DEMO_ACCOUNT_ID||!env.CTRADER_TOKEN_VAULT||!validateCTraderDemoAccountId(env.CTRADER_DEMO_ACCOUNT_ID))
     return json({error:"ctrader_demo_read_only_not_configured",executionEligible:false},503);
    let accessToken:string;
    try{
     const vaultId=env.CTRADER_TOKEN_VAULT.idFromName(env.CTRADER_DEMO_ACCOUNT_ID);
     const vault=env.CTRADER_TOKEN_VAULT.get(vaultId);
-    const tokenResponse=await vault.fetch(new Request("https://ctrader-token-vault.internal/refresh",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({clientId:env.CTRADER_CLIENT_ID,clientSecret:env.CTRADER_CLIENT_SECRET,bootstrapRefreshToken:env.CTRADER_REFRESH_TOKEN})}));
+    const tokenResponse=await vault.fetch(new Request("https://ctrader-token-vault.internal/refresh",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({clientId:env.CTRADER_CLIENT_ID,clientSecret:env.CTRADER_CLIENT_SECRET})}));
     if(!tokenResponse.ok)return json({error:"ctrader_demo_token_refresh_unavailable",executionEligible:false},503);
     const tokenBody=await tokenResponse.json() as {accessToken?:unknown};
     if(typeof tokenBody.accessToken!=="string"||tokenBody.accessToken.length<16)return json({error:"ctrader_demo_token_vault_invalid_response",executionEligible:false},503);
